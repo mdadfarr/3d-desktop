@@ -6,6 +6,8 @@ import CoreVideo
 final class Card {
     let id: CGWindowID
     let layer = CALayer()
+    var pid: pid_t = 0
+    private(set) var realFrame = CGRect.zero
     private(set) var size: CGSize // in points
 
     /// Where the window really is, in cm from the middle of the screen.
@@ -31,6 +33,7 @@ final class Card {
 
     /// `frame` is measured from the top left corner of the screen.
     func move(to frame: CGRect, screen: ScreenSize) {
+        realFrame = frame
         size = frame.size
         home = CGPoint(
             x: (frame.midX - screen.points.width / 2) / screen.pointsPerCm,

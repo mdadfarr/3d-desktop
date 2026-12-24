@@ -56,17 +56,16 @@ final class Controls {
         return true
     }
 
-    /// Bring a card to the glass. Cards that it would cover step back.
+    /// Bring a card to the glass. Cards that it would cover step back,
+    /// but not cards of the same app, because one may be a dialog of the other.
     func bringForward(_ card: Card) {
         card.goHome()
-        for other in scene.cards where other !== card && other.goalDepth < 8 && overlaps(card, other) {
+        for other in scene.cards where other.pid != card.pid && other.goalDepth < 8 && overlaps(card, other) {
             other.goalDepth = 25
         }
     }
 
     private func overlaps(_ a: Card, _ b: Card) -> Bool {
-        let scale = scene.screen.pointsPerCm
-        return abs(a.home.x - b.home.x) * scale < (a.size.width + b.size.width) / 2
-            && abs(a.home.y - b.home.y) * scale < (a.size.height + b.size.height) / 2
+        a.realFrame.intersects(b.realFrame)
     }
 }
