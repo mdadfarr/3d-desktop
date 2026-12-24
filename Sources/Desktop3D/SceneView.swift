@@ -14,6 +14,7 @@ final class SceneView: NSView {
     private let room: Room
     private var link: CADisplayLink?
     private var lastTime = 0.0
+    private var drawnHead: Head?
 
     init(screen: ScreenSize, wallpaper: NSImage?) {
         self.screen = screen
@@ -62,9 +63,16 @@ final class SceneView: NSView {
         head.y += (target.y - head.y) * k
         head.z += (target.z - head.z) * k
 
+        // Ignore movement that is too small to see.
+        let headMoved = drawnHead.map {
+            abs($0.x - head.x) + abs($0.y - head.y) + abs($0.z - head.z) > 0.02
+        } ?? true
+        if headMoved { drawnHead = head } else { head = drawnHead ?? head }
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        room.draw(head: head)
+        // The room only changes when your head moves.
+        if headMoved { room.draw(head: head) }
         for card in cards {
             card.step(passed)
             card.draw(head: head, screen: screen)

@@ -18,6 +18,9 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     private let queue = DispatchQueue(label: "camera")
     private let request = VNDetectFaceLandmarksRequest()
     private var lastFace: CGPoint?
+    private var lastEyes = CGPoint.zero
+    private var stillFrames = 0
+    private var frame = 0
     private let realEyeGap = 6.3 // cm, for most adults
 
     func start(failed: @escaping (String) -> Void) {
@@ -58,9 +61,17 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let picture = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        // When you have been still for a second, check only every third picture.
+        frame += 1
+        if stillFrames > 30 && frame % 3 != 0 { return }
         try? VNImageRequestHandler(cvPixelBuffer: picture, options: [:]).perform([request])
         let size = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
         let sighting = pickFace(request.results ?? []).flatMap { look(at: $0, size: size) }
+        if let sighting {
+            let moved = hypot(sighting.x - lastEyes.x, sighting.y - lastEyes.y)
+            stillFrames = moved < 0.4 ? stillFrames + 1 : 0
+            if moved >= 0.4 { lastEyes = CGPoint(x: sighting.x, y: sighting.y) }
+        }
         DispatchQueue.main.async { self.onSighting?(sighting) }
     }
 

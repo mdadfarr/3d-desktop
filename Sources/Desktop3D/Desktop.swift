@@ -141,6 +141,11 @@ final class Desktop {
     }
 
     private func rate(of card: Card) -> Int32 {
-        30
+        // Far windows are small, so you won't notice fewer copies per second.
+        switch card.goalDepth {
+        case 0: return 60
+        case ..<40: return 20
+        default: return 5
+        }
     }
 }
