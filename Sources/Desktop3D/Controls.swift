@@ -92,14 +92,10 @@ final class Controls {
         }
     }
 
-    /// Close the holes that the real window would show through, then raise it.
+    /// Ask for the real window to come to the front. `Desktop` does it when nobody can see it happen.
     private func raise(_ card: Card) {
-        card.raisedAt = CACurrentMediaTime()
+        card.wantsRaise = true
         card.order = -1
-        Task {
-            try? await Task.sleep(nanoseconds: 40_000_000)
-            onRaise?(card)
-        }
     }
 
     private func overlaps(_ a: Card, _ b: Card) -> Bool {

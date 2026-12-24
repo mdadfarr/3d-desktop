@@ -11,6 +11,12 @@ final class Desktop {
     private var streams: [CGWindowID: WindowStream] = [:]
     private var known: [CGWindowID: SCWindow] = [:]
     private var liveSince: [CGWindowID: Double] = [:]
+    private weak var cover: CoverWindow?
+    /// Real windows that you see in front of the scene.
+    private var live: Set<CGWindowID> = []
+    /// Windows that may be in front of the scene, because we put them there.
+    private var expected: Set<CGWindowID> = []
+    private var waitingSince: Double?
     private var waiting: Set<CGWindowID> = []
     private var remembered: [CGWindowID: (depth: Double, offset: CGPoint)] = [:]
     private(set) var windows: [WindowInfo] = []
@@ -22,18 +28,19 @@ final class Desktop {
     private var lastRefresh = 0.0
     private let mostWindows = 12
 
-    init(scene: SceneView, controls: Controls, pixelsPerPoint: CGFloat, openArea: CGRect) {
+    init(scene: SceneView, controls: Controls, cover: CoverWindow, pixelsPerPoint: CGFloat, openArea: CGRect) {
         self.openArea = openArea
         self.scene = scene
         self.controls = controls
+        self.cover = cover
         self.pixelsPerPoint = pixelsPerPoint
     }
 
-    /// Called on every screen refresh. Checks the windows about 16 times a second,
+    /// Called on every screen refresh. Checks the windows about 30 times a second,
     /// or every time while the mouse is down, because you may be dragging one.
     func tick() {
         let now = CACurrentMediaTime()
-        if now - lastRefresh > 0.06 || NSEvent.pressedMouseButtons != 0 {
+        if now - lastRefresh > 0.03 || NSEvent.pressedMouseButtons != 0 {
             lastRefresh = now
             refresh()
         }
@@ -44,6 +51,7 @@ final class Desktop {
         let now = CACurrentMediaTime()
         let first = scene.cards.isEmpty
         let all = WindowList.all()
+        let inFront = windowsInFront(all)
         findAbove(all)
         windows = Array(WindowList.normal(in: all, screen: scene.screen.points).prefix(mostWindows))
 
@@ -53,7 +61,7 @@ final class Desktop {
         for (order, info) in windows.enumerated() {
             if let card = existing(info.id) {
                 // We just asked for this window to be at the front. Give macOS a moment.
-                card.order = now - card.raisedAt < 0.4 ? -1 : order
+                card.order = card.wantsRaise || now - card.raisedAt < 0.4 ? -1 : order
                 if card.realFrame != info.frame { card.move(to: info.frame, screen: scene.screen) }
             } else {
                 add(info, order: order, spread: first && parent(of: order) == nil)
@@ -63,12 +71,73 @@ final class Desktop {
             existing(info.id)?.parent = parent(of: order).flatMap { existing($0.id) }
         }
 
-        // You switched to another window, for example with Command + Tab.
-        let main = windows.indices.first { parent(of: $0) == nil }.map { windows[$0].id }
-        if let main, main != front {
-            front = main
-            if !first, let card = existing(main) { controls.bringForward(card) }
+        let main = windows.indices.first { parent(of: $0) == nil }.map { windows[$0] }
+        if let main, let card = existing(main.id) {
+            if inFront.contains(main.id) && !expected.contains(main.id) && !card.isOnGlass {
+                // macOS put this window in front, for example after Command + Tab.
+                // You already see the real one, so its card goes there at once.
+                card.place(depth: 0)
+                controls.bringForward(card)
+            } else if main.id != front, !first,
+                      NSWorkspace.shared.frontmostApplication?.processIdentifier == main.pid {
+                controls.bringForward(card)
+            }
         }
+        front = main?.id
+        arrange(inFront)
+    }
+
+    /// The windows that are in front of our cover window now.
+    private func windowsInFront(_ all: [WindowInfo]) -> Set<CGWindowID> {
+        guard let cover, let id = CGWindowID(exactly: cover.windowNumber),
+              let place = all.firstIndex(where: { $0.id == id }) else { return [] }
+        return Set(all[..<place].filter { $0.level == 0 }.map(\.id))
+    }
+
+    /// Put the cover window behind the real windows that are on the glass, and in front
+    /// of all others. When a real window closes, you see the 3D scene behind it.
+    private func arrange(_ inFront: Set<CGWindowID>) {
+        guard isShowing(), let cover else { return }
+        var last: CGWindowID?
+        live = []
+        for card in scene.cards.sorted(by: { $0.order < $1.order }) {
+            guard card.isReal else { break }
+            live.insert(card.id)
+            last = card.id
+        }
+
+        // A copy that we hid must be drawn again before the cover goes over the real window.
+        let leaving = scene.cards.filter { inFront.contains($0.id) && !live.contains($0.id) }
+        if leaving.contains(where: { $0.parent == nil && !$0.isFresh }) {
+            // Its copy is old or missing. Wait for a new one, but not forever.
+            let now = CACurrentMediaTime()
+            let since = waitingSince ?? now
+            waitingSince = since
+            if now - since < 0.6 { return }
+        }
+        waitingSince = nil
+        let notDrawn = leaving.filter { $0.layer.isHidden }
+        if !notDrawn.isEmpty {
+            notDrawn.forEach { $0.isCovered = false }
+            lastRefresh = 0 // look again at the next screen refresh
+            return
+        }
+
+        let known = Set(scene.cards.map(\.id))
+        let visible = inFront.intersection(known)
+        if visible != live {
+            if let last { cover.goBehind(last) } else { cover.goOnTop() }
+        }
+        // Raise a window only when the cover is over it, or its card is already there, so it can't flash.
+        for card in scene.cards where card.wantsRaise && (visible.isEmpty || card.isReal) {
+            card.wantsRaise = false
+            card.raisedAt = CACurrentMediaTime()
+            controls.onRaise?(card)
+        }
+        for card in scene.cards {
+            card.isCovered = live.contains(card.id) && inFront.contains(card.id)
+        }
+        expected = live.union(expected.intersection(inFront))
     }
 
     private func existing(_ id: CGWindowID) -> Card? {
@@ -100,15 +169,7 @@ final class Desktop {
     func covers(_ point: CGPoint, fresh: Bool) -> Bool {
         guard isShowing(), openArea.contains(point) else { return false }
         if fresh { refresh() }
-        return !above.contains { $0.contains(point) } && !isOurs(point)
-    }
-
-    /// Our own settings window is on top of the cover too.
-    private func isOurs(_ point: CGPoint) -> Bool {
-        let fromBottom = CGPoint(x: point.x, y: scene.screen.points.height - point.y)
-        return NSApp.windows.contains {
-            $0.isVisible && $0.level.rawValue > NSWindow.Level.floating.rawValue && $0.frame.contains(fromBottom)
-        }
+        return !above.contains { $0.contains(point) }
     }
 
     func realWindow(at point: CGPoint) -> CGWindowID? {
@@ -142,9 +203,7 @@ final class Desktop {
     private func updateStreams(_ now: Double) {
         var missing: [CGWindowID] = []
         for card in scene.cards {
-            let isLive = scene.live.contains(card.id) && card.goalDepth == 0
-            // One picture is always needed, for the round corners.
-            if isLive && (card.hasPicture || card.parent != nil) {
+            if live.contains(card.id) && card.goalDepth == 0 {
                 guard streams[card.id] != nil else { continue }
                 let since = liveSince[card.id] ?? now
                 liveSince[card.id] = since

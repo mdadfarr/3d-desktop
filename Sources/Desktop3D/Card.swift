@@ -21,14 +21,17 @@ final class Card {
     var order = 0
     /// When we asked macOS to bring the real window to the front.
     var raisedAt = 0.0
+    var wantsRaise = false
     /// The window that this pop-up list or dialog belongs to. It moves with it.
     weak var parent: Card?
     var root: Card { parent?.root ?? self }
 
     /// False when the picture may be old, because we stopped copying the window.
     var isFresh = false
-    var hasPicture: Bool { picture != nil }
+    /// True while the real window is in front of the scene. Then don't draw the copy.
+    var isCovered = false
     private var waited = 0.0
+    private var ready = 0.0
     private var returning = false
     private var picture: CVPixelBuffer? // keep it, or macOS reuses its memory while we show it
 
@@ -109,6 +112,12 @@ final class Card {
     /// True when the card is drawn exactly where the real window is.
     var isOnGlass: Bool { depth == 0 && offset == .zero }
 
+    /// True when you should see the real window here, not the copy.
+    var isReal: Bool {
+        if parent != nil { return root.isReal }
+        return isOnGlass && (goalDepth == 0 || (!isFresh && waited < 0.7))
+    }
+
     func step(_ passed: Double) {
         if parent != nil {
             let leader = root
@@ -117,13 +126,19 @@ final class Card {
             offset = leader.offset
             return
         }
-        // On the glass you see the real window. Before it leaves, wait for a new
-        // copy, so you don't see an old picture. Don't wait forever.
-        if isOnGlass && goalDepth > 0 && !isFresh && waited < 0.7 {
-            waited += passed
-            return
+        // Before a window leaves the glass, wait for a new copy (but not forever), and
+        // then give the cover window a moment to come to the front.
+        if isOnGlass && goalDepth > 0 {
+            if isReal {
+                waited += passed
+                return
+            }
+            ready += passed
+            if ready < 0.08 { return }
+        } else {
+            waited = 0
+            ready = 0
         }
-        waited = 0
         let k = 1 - exp(-passed / 0.09)
         depth += (goalDepth - depth) * k
         if abs(goalDepth - depth) < 0.05 { depth = goalDepth }
@@ -146,6 +161,7 @@ final class Card {
     }
 
     func draw(head: Head, screen: ScreenSize) {
+        layer.isHidden = isCovered && isReal
         let s = Projection.scale(depth: depth, head: head)
         let frame = frameOnScreen(head: head, screen: screen)
         layer.position = CGPoint(x: frame.midX, y: screen.points.height - frame.midY)

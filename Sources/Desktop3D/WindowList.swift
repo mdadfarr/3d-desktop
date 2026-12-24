@@ -15,10 +15,9 @@ enum WindowList {
     static func all() -> [WindowInfo] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
-        let me = ProcessInfo.processInfo.processIdentifier
         return list.compactMap { item in
             guard let id = item[kCGWindowNumber as String] as? CGWindowID,
-                  let pid = item[kCGWindowOwnerPID as String] as? pid_t, pid != me,
+                  let pid = item[kCGWindowOwnerPID as String] as? pid_t,
                   let level = item[kCGWindowLayer as String] as? Int,
                   let alpha = item[kCGWindowAlpha as String] as? Double, alpha > 0.05,
                   let box = item[kCGWindowBounds as String] as? NSDictionary,
@@ -29,11 +28,12 @@ enum WindowList {
         }
     }
 
-    /// Normal app windows on this screen. Skips tiny helper windows.
+    /// Normal app windows on this screen. Skips our own windows and tiny helper windows.
     static func normal(in all: [WindowInfo], screen: CGSize) -> [WindowInfo] {
         let area = CGRect(origin: .zero, size: screen)
+        let me = ProcessInfo.processInfo.processIdentifier
         return all.filter {
-            $0.level == 0 && $0.frame.width >= 100 && $0.frame.height >= 60
+            $0.pid != me && $0.level == 0 && $0.frame.width >= 100 && $0.frame.height >= 60
                 && area.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY))
         }
     }

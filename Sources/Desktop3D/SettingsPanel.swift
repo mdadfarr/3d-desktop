@@ -17,7 +17,6 @@ struct SettingsView: View {
                 Slider(value: $settings.boost, in: 1...3)
                 Text(boostText).font(.callout).foregroundStyle(.secondary)
             }
-            Toggle("3D wallpaper", isOn: $settings.wallpaper3D)
             Divider()
             HStack {
                 Button("Use This as the Middle") { settings.recentre() }
@@ -43,48 +42,75 @@ struct SettingsView: View {
     }
 }
 
-/// The cube in the menu bar, at the top right. Click it to open or close the settings window.
+/// The round button at the top right of the screen. Click it to open or close the settings.
 @MainActor
 final class SettingsPanel: NSObject {
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let button: NSPanel
     private let panel: NSPanel
-    private let screen: NSScreen
 
     init(settings: AppSettings, screen: NSScreen) {
-        self.screen = screen
-        panel = NSPanel(
-            contentRect: CGRect(x: 0, y: 0, width: 320, height: 300),
-            styleMask: [.titled, .closable, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        super.init()
+        let size: CGFloat = 40
+        let corner = CGPoint(x: screen.visibleFrame.maxX - 14, y: screen.visibleFrame.maxY - 14)
+
+        button = SettingsPanel.makePanel(style: [.borderless, .nonactivatingPanel])
+        button.setFrame(CGRect(x: corner.x - size, y: corner.y - size, width: size, height: size), display: true)
+        button.isOpaque = false
+        button.backgroundColor = .clear
+        button.hasShadow = true
+        let gear = CornerButton(frame: CGRect(x: 0, y: 0, width: size, height: size))
+
+        panel = SettingsPanel.makePanel(style: [.titled, .closable, .nonactivatingPanel])
         panel.title = "3D Desktop"
-        panel.level = .statusBar // above the cover window
-        panel.isReleasedWhenClosed = false
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentViewController = NSHostingController(rootView: SettingsView(settings: settings))
+        let view = ClickableHostingView(rootView: SettingsView(settings: settings))
+        panel.contentView = view
+        panel.setContentSize(view.fittingSize)
+        panel.setFrameTopLeftPoint(CGPoint(x: corner.x - panel.frame.width, y: corner.y - size - 8))
+        super.init()
 
-        item.button?.image = NSImage(systemSymbolName: "cube", accessibilityDescription: "3D Desktop settings")
-        item.button?.target = self
-        item.button?.action = #selector(toggle)
-
-        // Show it once, so you know that it is there.
-        if !UserDefaults.standard.bool(forKey: "sawSettings") {
-            UserDefaults.standard.set(true, forKey: "sawSettings")
-            open()
-        }
+        gear.target = self
+        gear.action = #selector(toggle)
+        button.contentView = gear
+        button.orderFrontRegardless()
     }
 
     @objc private func toggle() {
-        if panel.isVisible { panel.orderOut(nil) } else { open() }
+        if panel.isVisible { panel.orderOut(nil) } else { panel.makeKeyAndOrderFront(nil) }
     }
 
-    private func open() {
-        panel.layoutIfNeeded()
-        let corner = screen.visibleFrame
-        panel.setFrameOrigin(CGPoint(x: corner.maxX - panel.frame.width - 12, y: corner.maxY - panel.frame.height - 8))
-        panel.makeKeyAndOrderFront(nil)
+    private static func makePanel(style: NSWindow.StyleMask) -> NSPanel {
+        let panel = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 320, height: 300), styleMask: style, backing: .buffered, defer: false)
+        panel.level = .statusBar // above everything in the scene
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.canHide = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        return panel
     }
+}
+
+/// A gear in a dark circle.
+private final class CornerButton: NSButton {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        isBordered = false
+        title = ""
+        imagePosition = .imageOnly
+        image = NSImage(systemSymbolName: "gearshape.fill", accessibilityDescription: "3D Desktop settings")?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        contentTintColor = .white
+        toolTip = "3D Desktop settings"
+        wantsLayer = true
+        layer?.backgroundColor = NSColor(white: 0.1, alpha: 0.75).cgColor
+        layer?.cornerRadius = frame.width / 2
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    // Work on the first click, even when another app is active.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+private final class ClickableHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

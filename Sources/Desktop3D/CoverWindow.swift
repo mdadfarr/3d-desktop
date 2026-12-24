@@ -1,7 +1,7 @@
 import AppKit
 
-/// A window with no title bar or buttons, as big as the screen.
-/// It sits above normal windows but below the Dock, the menu bar and menus.
+/// A window with no title bar or buttons, as big as the screen. It shows the 3D scene.
+/// It is below the Dock, the menu bar and menus.
 final class CoverWindow: NSWindow {
     init(screen: NSScreen, content: NSView) {
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -12,9 +12,22 @@ final class CoverWindow: NSWindow {
         alphaValue = 0.999
         hasShadow = false
         isReleasedWhenClosed = false
+        canHide = false
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         contentView = content
         setFrame(screen.frame, display: true)
+    }
+
+    /// In front of all app windows, so you only see copies.
+    func goOnTop() {
+        level = .floating
+        orderFrontRegardless()
+    }
+
+    /// Just behind a real window, so you see that window itself in front of the 3D scene.
+    func goBehind(_ window: CGWindowID) {
+        level = .normal
+        order(.below, relativeTo: Int(window))
     }
 
     // macOS normally pushes windows below the menu bar.
