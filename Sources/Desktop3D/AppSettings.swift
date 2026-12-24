@@ -8,7 +8,8 @@ final class AppSettings: ObservableObject {
     @Published var stillness: Double { didSet { save(stillness, as: "stillness") } }
     /// How much your movement is multiplied. 1 is real life.
     @Published var boost: Double { didSet { save(boost, as: "boost") } }
-    @Published var wallpaper3D: Bool { didSet { save(wallpaper3D, as: "wallpaper3D") } }
+    /// The name of the wallpaper.
+    @Published var wallpaper: String { didSet { save(wallpaper, as: "wallpaper") } }
     @Published var paused = false
     /// Called when you press "Use This as the Middle".
     var recentre: () -> Void = {}
@@ -17,7 +18,7 @@ final class AppSettings: ObservableObject {
         let saved = UserDefaults.standard
         stillness = saved.object(forKey: "stillness") as? Double ?? 6
         boost = saved.object(forKey: "boost") as? Double ?? 2
-        wallpaper3D = saved.object(forKey: "wallpaper3D") as? Bool ?? true
+        wallpaper = saved.string(forKey: "wallpaper") ?? WallpaperLibrary.standard
     }
 
     private func save(_ value: Any, as name: String) {

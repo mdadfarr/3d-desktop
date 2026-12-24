@@ -4,6 +4,11 @@ import SwiftUI
 /// What you see in the settings window.
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
+    @State private var wallpapers = WallpaperLibrary.names()
+
+    init(settings: AppSettings) {
+        self.settings = settings
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -16,6 +21,24 @@ struct SettingsView: View {
                 Text("Head movement").font(.headline)
                 Slider(value: $settings.boost, in: 1...3)
                 Text(boostText).font(.callout).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Wallpaper").font(.headline)
+                Picker("Wallpaper", selection: $settings.wallpaper) {
+                    ForEach(wallpapers, id: \.self) { Text($0) }
+                }
+                .labelsHidden()
+                HStack {
+                    Button("Add My Own") { WallpaperLibrary.openFolder() }
+                    Button("Refresh") {
+                        wallpapers = WallpaperLibrary.names()
+                        settings.wallpaper = settings.wallpaper // load the pictures again
+                    }
+                }
+                Text("A 3D wallpaper is a folder of pictures: 1 is the furthest, and the last one is the nearest.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             HStack {

@@ -32,7 +32,26 @@ Click the **gear at the top right of the screen** to open the settings:
 
 - **Stillness:** how far your head must move before the view moves
 - **Head movement:** how much you see when you lean
+- **Wallpaper:** choose a 3D wallpaper, or add your own
 - **Use This as the Middle**, **Pause** and **Quit**
+
+## Make your own 3D wallpaper
+
+A 3D wallpaper is a folder of pictures, from far to near:
+
+```
+Pictures/3D Wallpapers/
+  My wallpaper/
+    1 Sky.jpg         the furthest, fills the whole picture
+    2 Mountains.png   see-through where the sky must show
+    3 Trees.png       the nearest
+```
+
+1. In the settings, click **Add My Own**. This opens the folder, with an example in it.
+2. Copy the example and replace the pictures. Make them all the same size, such as 3200 x 1800.
+3. Click **Refresh** and choose your wallpaper.
+
+Only the middle part shows when you sit still. The rest shows when you lean.
 
 ## How it works
 
@@ -40,8 +59,9 @@ Click the **gear at the top right of the screen** to open the settings:
 2. `HeadFilter` turns that into a steady head position.
 3. `Desktop` keeps one `Card` for each real window: a live copy and 3 numbers (left/right, up/down, depth).
 4. `Projection` draws a line from your eye to each card. Where the line crosses the screen is where the card is drawn.
-5. `CoverWindow` shows the result. It sits just behind the window you use, and in front of all others.
-6. `EventTap` catches clicks and scrolls, and `Controls` turns them into new numbers for a card.
+5. `LayeredWallpaper` slides the pictures of the wallpaper: far ones more, near ones less.
+6. `CoverWindow` shows the result. It sits just behind the window you use, and in front of all others.
+7. `EventTap` catches clicks and scrolls, and `Controls` turns them into new numbers for a card.
 
 ## Known limits
 

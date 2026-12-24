@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard Permissions.canRecordScreen(), Permissions.canControlWindows() else { exit(1) }
         Watchdog.start()
 
-        let scene = SceneView(screen: size(of: screen), wallpaper: wallpaper(of: screen))
+        let scene = SceneView(screen: size(of: screen), backdrop: backdrop(named: settings.wallpaper, on: screen))
         let controls = Controls(scene: scene)
         let cover = CoverWindow(screen: screen, content: scene)
         let desktop = Desktop(
@@ -59,6 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.recentre = { [weak self] in self?.filter.recentre() }
         settings.$stillness.sink { [weak self] in self?.filter.stillness = $0 / 10 }.store(in: &watching)
         settings.$boost.sink { [weak self] in self?.filter.boost = $0 }.store(in: &watching)
+        settings.$wallpaper.dropFirst().sink { [weak self] name in
+            guard let self else { return }
+            self.scene?.show(self.backdrop(named: name, on: screen))
+        }.store(in: &watching)
         settings.$paused.dropFirst().sink { [weak self] paused in
             if paused { self?.cover?.orderOut(nil) } else { self?.cover?.orderFrontRegardless() }
         }.store(in: &watching)
@@ -80,6 +84,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openArea(of screen: NSScreen) -> CGRect {
         let open = screen.visibleFrame
         return CGRect(x: open.minX, y: screen.frame.height - open.maxY, width: open.width, height: open.height)
+    }
+
+    private func backdrop(named name: String, on screen: NSScreen) -> Backdrop {
+        let images = name == WallpaperLibrary.macWallpaper ? [] : WallpaperLibrary.load(name)
+        if images.isEmpty { return Room(screen: size(of: screen), wallpaper: wallpaper(of: screen)) }
+        return LayeredWallpaper(images: images, screen: size(of: screen))
     }
 
     private func wallpaper(of screen: NSScreen) -> NSImage? {

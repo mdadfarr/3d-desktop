@@ -12,21 +12,21 @@ final class SceneView: NSView {
     var onTick: (() -> Void)?
 
     private let stage = CALayer()
-    private let room: Room
+    private var backdrop: Backdrop
     private var link: CADisplayLink?
     private var lastTime = 0.0
     private var drawnHead: Head?
 
-    init(screen: ScreenSize, wallpaper: NSImage?) {
+    init(screen: ScreenSize, backdrop: Backdrop) {
         self.screen = screen
-        room = Room(screen: screen, wallpaper: wallpaper)
+        self.backdrop = backdrop
         super.init(frame: CGRect(origin: .zero, size: screen.points))
         let root = CALayer()
         layer = root
         wantsLayer = true
         root.addSublayer(stage)
         stage.frame = CGRect(origin: .zero, size: screen.points)
-        stage.addSublayer(room.layer)
+        stage.addSublayer(backdrop.layer)
     }
 
     @available(*, unavailable)
@@ -36,6 +36,17 @@ final class SceneView: NSView {
         let link = displayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
+    }
+
+    /// Change what is behind the windows.
+    func show(_ new: Backdrop) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        new.draw(head: head)
+        stage.insertSublayer(new.layer, below: backdrop.layer)
+        backdrop.layer.removeFromSuperlayer()
+        CATransaction.commit()
+        backdrop = new
     }
 
     func add(_ card: Card) {
@@ -74,8 +85,8 @@ final class SceneView: NSView {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        // The room only changes when your head moves.
-        if headMoved { room.draw(head: head) }
+        // What is behind the windows only changes when your head moves.
+        if headMoved { backdrop.draw(head: head) }
         for card in cards where card.parent == nil { card.step(passed) }
         for card in cards where card.parent != nil { card.step(passed) }
         for card in cards { card.draw(head: head, screen: screen) }
