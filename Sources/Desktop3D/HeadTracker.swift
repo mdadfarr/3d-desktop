@@ -61,9 +61,9 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let picture = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        // When you have been still for a second, check only every third picture.
+        // When you have been still for a second, check only every second picture.
         frame += 1
-        if stillFrames > 30 && frame % 3 != 0 { return }
+        if stillFrames > 30 && frame % 2 != 0 { return }
         try? VNImageRequestHandler(cvPixelBuffer: picture, options: [:]).perform([request])
         let size = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
         let sighting = pickFace(request.results ?? []).flatMap { look(at: $0, size: size) }

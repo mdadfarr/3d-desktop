@@ -30,6 +30,60 @@ struct OneEuro {
     }
 }
 
+/// Keeps the view completely still until you really move (hysteresis).
+/// It takes a bigger move to start than to stop, so it can't flicker between the two.
+struct StillHead {
+    private let startMove = 0.6 // cm from the resting place
+    private let startLean = 0.04 // 4% closer or further away
+    private let stopMove = 0.35 // cm, for this long:
+    private let stopTime = 0.4 // seconds
+
+    private var rest: Sighting? // where the view is frozen, or nil while you move
+    private var shown: Sighting?
+    private var gapX = 0.0 // how far the view is behind your head
+    private var gapY = 0.0
+    private var lastSpot = Sighting(x: 0, y: 0, eyeGap: 1)
+    private var spotTime = 0.0
+
+    mutating func next(_ now: Sighting, time: Double, passed: Double) -> Sighting {
+        guard let before = shown else {
+            shown = now
+            rest = now
+            return now
+        }
+        if let rest {
+            let moved = hypot(now.x - rest.x, now.y - rest.y) > startMove
+            let leaned = abs(now.eyeGap / rest.eyeGap - 1) > startLean
+            guard moved || leaned else { return rest }
+            // Start from the frozen view and catch up, so it doesn't jump.
+            self.rest = nil
+            gapX = before.x - now.x
+            gapY = before.y - now.y
+            lastSpot = now
+            spotTime = time
+        }
+        let fade = exp(-min(passed, 0.1) / 0.12)
+        gapX *= fade
+        gapY *= fade
+        let result = Sighting(
+            x: now.x + gapX,
+            y: now.y + gapY,
+            eyeGap: before.eyeGap + (now.eyeGap - before.eyeGap) * (1 - fade)
+        )
+        shown = result
+
+        // Around the same spot for a moment? Then you stopped.
+        if hypot(now.x - lastSpot.x, now.y - lastSpot.y) > stopMove
+            || abs(now.eyeGap / lastSpot.eyeGap - 1) > startLean / 2 {
+            lastSpot = now
+            spotTime = time
+        } else if time - spotTime > stopTime {
+            rest = result
+        }
+        return result
+    }
+}
+
 /// Turns what the camera saw into a steady head position.
 struct HeadFilter {
     /// How much your movement is multiplied. 1 is real life.
@@ -37,6 +91,7 @@ struct HeadFilter {
     private var x = OneEuro()
     private var y = OneEuro()
     private var gap = OneEuro(calm: 0.4, speedUp: 0.01)
+    private var still = StillHead()
     private var firstLooks: [Sighting] = []
     private var middle: Sighting?
     private var lastTime = 0.0
@@ -54,10 +109,14 @@ struct HeadFilter {
             x = OneEuro()
             y = OneEuro()
             gap = OneEuro(calm: 0.4, speedUp: 0.01)
+            still = StillHead()
         }
-        let nowX = x.next(seen.x, passed: passed)
-        let nowY = y.next(seen.y, passed: passed)
-        let nowGap = gap.next(seen.eyeGap, passed: passed)
+        let calm = Sighting(
+            x: x.next(seen.x, passed: passed),
+            y: y.next(seen.y, passed: passed),
+            eyeGap: gap.next(seen.eyeGap, passed: passed)
+        )
+        let now = still.next(calm, time: time, passed: passed)
 
         guard let middle else {
             // The average of the first 15 looks is the middle.
@@ -72,9 +131,9 @@ struct HeadFilter {
             return Head()
         }
         return Head(
-            x: limit((nowX - middle.x) * boost, to: 35),
-            y: limit((nowY - middle.y) * boost, to: 25),
-            z: min(max(Head.normalDistance * middle.eyeGap / nowGap, 35), 90)
+            x: limit((now.x - middle.x) * boost, to: 35),
+            y: limit((now.y - middle.y) * boost, to: 25),
+            z: min(max(Head.normalDistance * middle.eyeGap / now.eyeGap, 35), 90)
         )
     }
 

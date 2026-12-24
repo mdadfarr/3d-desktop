@@ -19,6 +19,16 @@ final class Card {
     var goalDepth = 0.0
     /// 0 is the front window, 1 is the one under it, and so on.
     var order = 0
+    /// When we asked macOS to bring the real window to the front.
+    var raisedAt = 0.0
+    /// The window that this pop-up list or dialog belongs to. It moves with it.
+    weak var parent: Card?
+    var root: Card { parent?.root ?? self }
+
+    /// False when the picture may be old, because we stopped copying the window.
+    var isFresh = false
+    var hasPicture: Bool { picture != nil }
+    private var waited = 0.0
     private var returning = false
     private var picture: CVPixelBuffer? // keep it, or macOS reuses its memory while we show it
 
@@ -45,6 +55,7 @@ final class Card {
 
     func show(_ picture: CVPixelBuffer) {
         self.picture = picture
+        isFresh = true
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.contents = CVPixelBufferGetIOSurface(picture)?.takeUnretainedValue()
@@ -95,7 +106,24 @@ final class Card {
     /// True when the card is exactly over the real window.
     var isHome: Bool { depth == 0 && goalDepth == 0 && offset == .zero }
 
+    /// True when the card is drawn exactly where the real window is.
+    var isOnGlass: Bool { depth == 0 && offset == .zero }
+
     func step(_ passed: Double) {
+        if parent != nil {
+            let leader = root
+            depth = leader.depth
+            goalDepth = leader.goalDepth
+            offset = leader.offset
+            return
+        }
+        // On the glass you see the real window. Before it leaves, wait for a new
+        // copy, so you don't see an old picture. Don't wait forever.
+        if isOnGlass && goalDepth > 0 && !isFresh && waited < 0.7 {
+            waited += passed
+            return
+        }
+        waited = 0
         let k = 1 - exp(-passed / 0.09)
         depth += (goalDepth - depth) * k
         if abs(goalDepth - depth) < 0.05 { depth = goalDepth }

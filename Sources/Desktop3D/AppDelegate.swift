@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var filter = HeadFilter()
     private var desktop: Desktop?
     private var tap: EventTap?
+    private var menu: StatusMenu?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         QuitKey.install()
@@ -38,9 +39,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.tap = tap
 
+        addMenu()
         tracker.onSighting = { [weak self] in self?.moveHead($0) }
         tracker.start { print($0) }
         print("Press Control + Option + Q to quit.")
+    }
+
+    private func addMenu() {
+        let saved = UserDefaults.standard.double(forKey: "boost")
+        if saved > 0 { filter.boost = saved }
+        let menu = StatusMenu(boost: filter.boost)
+        menu.onPause = { [weak self] paused in
+            if paused { self?.cover?.orderOut(nil) } else { self?.cover?.orderFrontRegardless() }
+        }
+        menu.onRecentre = { [weak self] in self?.filter.recentre() }
+        menu.onBoost = { [weak self] in
+            self?.filter.boost = $0
+            UserDefaults.standard.set($0, forKey: "boost")
+        }
+        self.menu = menu
     }
 
     private func moveHead(_ seen: Sighting?) {

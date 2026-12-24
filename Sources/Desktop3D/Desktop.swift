@@ -9,6 +9,8 @@ final class Desktop {
     private let controls: Controls
     private let pixelsPerPoint: CGFloat
     private var streams: [CGWindowID: WindowStream] = [:]
+    private var known: [CGWindowID: SCWindow] = [:]
+    private var liveSince: [CGWindowID: Double] = [:]
     private var waiting: Set<CGWindowID> = []
     private var remembered: [CGWindowID: (depth: Double, offset: CGPoint)] = [:]
     private(set) var windows: [WindowInfo] = []
@@ -27,16 +29,19 @@ final class Desktop {
         self.pixelsPerPoint = pixelsPerPoint
     }
 
-    /// Called on every screen refresh. Checks the windows about 7 times a second,
+    /// Called on every screen refresh. Checks the windows about 16 times a second,
     /// or every time while the mouse is down, because you may be dragging one.
     func tick() {
         let now = CACurrentMediaTime()
-        guard now - lastRefresh > 0.15 || NSEvent.pressedMouseButtons != 0 else { return }
-        lastRefresh = now
-        refresh()
+        if now - lastRefresh > 0.06 || NSEvent.pressedMouseButtons != 0 {
+            lastRefresh = now
+            refresh()
+        }
+        updateStreams(now)
     }
 
     private func refresh() {
+        let now = CACurrentMediaTime()
         let first = scene.cards.isEmpty
         let all = WindowList.all()
         findAbove(all)
@@ -46,20 +51,38 @@ final class Desktop {
             forget(card)
         }
         for (order, info) in windows.enumerated() {
-            if let card = scene.cards.first(where: { $0.id == info.id }) {
-                card.order = order
-                if frameChanged(card, info) { card.move(to: info.frame, screen: scene.screen) }
+            if let card = existing(info.id) {
+                // We just asked for this window to be at the front. Give macOS a moment.
+                card.order = now - card.raisedAt < 0.4 ? -1 : order
+                if card.realFrame != info.frame { card.move(to: info.frame, screen: scene.screen) }
             } else {
-                add(info, order: order, first: first)
+                add(info, order: order, spread: first && parent(of: order) == nil)
             }
         }
-        copyNewWindows()
-        updateStreams()
+        for (order, info) in windows.enumerated() {
+            existing(info.id)?.parent = parent(of: order).flatMap { existing($0.id) }
+        }
 
         // You switched to another window, for example with Command + Tab.
-        if let now = windows.first?.id, now != front {
-            front = now
-            if !first, let card = scene.cards.first(where: { $0.id == now }) { controls.bringForward(card) }
+        let main = windows.indices.first { parent(of: $0) == nil }.map { windows[$0].id }
+        if let main, main != front {
+            front = main
+            if !first, let card = existing(main) { controls.bringForward(card) }
+        }
+    }
+
+    private func existing(_ id: CGWindowID) -> Card? {
+        scene.cards.first { $0.id == id }
+    }
+
+    /// Pop-up lists and dialogs have no name and sit on a bigger window of the same app.
+    private func parent(of index: Int) -> WindowInfo? {
+        let info = windows[index]
+        guard info.name.isEmpty else { return nil }
+        let middle = CGPoint(x: info.frame.midX, y: info.frame.midY)
+        return windows[(index + 1)...].first {
+            $0.pid == info.pid && $0.frame.contains(middle)
+                && $0.frame.width * $0.frame.height > info.frame.width * info.frame.height
         }
     }
 
@@ -84,17 +107,13 @@ final class Desktop {
         windows.first { $0.frame.contains(point) }?.id
     }
 
-    private func frameChanged(_ card: Card, _ info: WindowInfo) -> Bool {
-        card.realFrame != info.frame
-    }
-
-    private func add(_ info: WindowInfo, order: Int, first: Bool) {
+    private func add(_ info: WindowInfo, order: Int, spread: Bool) {
         let card = Card(id: info.id, frame: info.frame, screen: scene.screen)
         card.pid = info.pid
         card.order = order
         if let old = remembered[info.id] {
             card.place(depth: old.depth, offset: old.offset)
-        } else if first && order > 0 {
+        } else if spread && order > 0 {
             // At the start, spread the windows out behind the front one.
             let side = order % 2 == 1 ? 1.0 : -1.0
             card.place(depth: 15 + Double(order) * 12, offset: CGPoint(x: side * (6 + Double(order) * 3), y: 0))
@@ -103,36 +122,64 @@ final class Desktop {
     }
 
     private func forget(_ card: Card) {
-        remembered[card.id] = (card.goalDepth, card.offset)
+        if card.parent == nil { remembered[card.id] = (card.goalDepth, card.offset) }
         streams.removeValue(forKey: card.id)?.stop()
+        known[card.id] = nil
+        liveSince[card.id] = nil
         scene.remove(card)
     }
 
-    private func copyNewWindows() {
-        let new = scene.cards.map(\.id).filter { streams[$0] == nil && !waiting.contains($0) }
-        guard !new.isEmpty else { return }
-        waiting.formUnion(new)
-        Task {
-            defer { waiting.subtract(new) }
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) else { return }
-            for id in new {
-                guard streams[id] == nil,
-                      let card = scene.cards.first(where: { $0.id == id }),
-                      let window = content.windows.first(where: { $0.windowID == id }) else { continue }
-                let stream = WindowStream(window: window, pixels: pixels(of: card), rate: rate(of: card)) { [weak card] in
-                    card?.show($0)
+    /// Copy only the windows that you see as copies. On the glass you see the real
+    /// window, so stop copying it. That also removes the macOS recording icon from it.
+    private func updateStreams(_ now: Double) {
+        var missing: [CGWindowID] = []
+        for card in scene.cards {
+            let isLive = scene.live.contains(card.id) && card.goalDepth == 0
+            // One picture is always needed, for the round corners.
+            if isLive && (card.hasPicture || card.parent != nil) {
+                guard streams[card.id] != nil else { continue }
+                let since = liveSince[card.id] ?? now
+                liveSince[card.id] = since
+                if now - since > 0.6 {
+                    streams.removeValue(forKey: card.id)?.stop()
+                    card.isFresh = false
                 }
-                streams[id] = stream
-                stream.start()
+                continue
             }
-            // Some windows can't be copied. Don't ask again right away.
-            if new.contains(where: { streams[$0] == nil }) { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+            liveSince[card.id] = nil
+            if let stream = streams[card.id] {
+                stream.update(pixels: pixels(of: card), rate: rate(of: card))
+            } else if let window = known[card.id] {
+                copy(card, window)
+            } else if !waiting.contains(card.id) {
+                missing.append(card.id)
+            }
         }
+        if !missing.isEmpty { find(missing) }
     }
 
-    private func updateStreams() {
-        for card in scene.cards {
-            streams[card.id]?.update(pixels: pixels(of: card), rate: rate(of: card))
+    private func copy(_ card: Card, _ window: SCWindow) {
+        let stream = WindowStream(window: window, pixels: pixels(of: card), rate: rate(of: card)) { [weak self, weak card] picture in
+            // Ignore a picture that arrives after we stopped copying.
+            guard let self, let card, self.streams[card.id] != nil else { return }
+            card.show(picture)
+        }
+        streams[card.id] = stream
+        stream.start()
+    }
+
+    /// Ask macOS for the windows that we need to copy.
+    private func find(_ ids: [CGWindowID]) {
+        waiting.formUnion(ids)
+        Task {
+            defer { waiting.subtract(ids) }
+            if let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) {
+                for window in content.windows where existing(window.windowID) != nil {
+                    known[window.windowID] = window
+                }
+            }
+            // Some windows can't be copied. Don't ask again right away.
+            if ids.contains(where: { known[$0] == nil }) { try? await Task.sleep(nanoseconds: 1_000_000_000) }
         }
     }
 
@@ -143,7 +190,7 @@ final class Desktop {
     private func rate(of card: Card) -> Int32 {
         // Far windows are small, so you won't notice fewer copies per second.
         switch card.goalDepth {
-        case 0: return 60
+        case 0: return 30
         case ..<40: return 20
         default: return 5
         }

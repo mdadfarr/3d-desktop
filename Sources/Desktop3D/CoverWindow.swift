@@ -9,6 +9,7 @@ final class CoverWindow: NSWindow {
         // Not opaque, so apps underneath don't think they are hidden and stop drawing.
         isOpaque = false
         backgroundColor = .clear
+        alphaValue = 0.999
         hasShadow = false
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]

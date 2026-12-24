@@ -30,14 +30,14 @@ final class Controls {
             scrolling = nil
             return !passes(point)
         }
-        if !continues { scrolling = scene.card(at: point) }
+        if !continues { scrolling = scene.card(at: point)?.root }
         lastScroll = now
         guard let card = scrolling else { return true }
         let before = card.goalDepth
         card.push(amount)
         if before > 0 && card.goalDepth == 0 {
             bringForward(card)
-            onRaise?(card)
+            raise(card)
         }
         return true
     }
@@ -58,7 +58,7 @@ final class Controls {
     func mouseDown(at point: CGPoint) -> Bool {
         if passes(point) { return letGo() }
         kept = true
-        dragging = scene.card(at: point)
+        dragging = scene.card(at: point)?.root
         lastPoint = point
         travelled = 0
         return kept
@@ -76,7 +76,7 @@ final class Controls {
     func mouseUp() -> Bool {
         if let card = dragging, travelled <= 4 {
             bringForward(card)
-            onRaise?(card)
+            raise(card)
         }
         dragging = nil
         return kept
@@ -84,10 +84,21 @@ final class Controls {
 
     /// Bring a card to the glass. Cards that it would cover step back,
     /// but not cards of the same app, because one may be a dialog of the other.
-    func bringForward(_ card: Card) {
+    func bringForward(_ chosen: Card) {
+        let card = chosen.root
         card.goHome()
         for other in scene.cards where other.pid != card.pid && other.goalDepth < 8 && overlaps(card, other) {
             other.goalDepth = 25
+        }
+    }
+
+    /// Close the holes that the real window would show through, then raise it.
+    private func raise(_ card: Card) {
+        card.raisedAt = CACurrentMediaTime()
+        card.order = -1
+        Task {
+            try? await Task.sleep(nanoseconds: 40_000_000)
+            onRaise?(card)
         }
     }
 

@@ -7,6 +7,7 @@ struct WindowInfo {
     let frame: CGRect
     let level: Int
     let owner: String
+    let name: String // empty for pop-up lists and most dialogs
 }
 
 /// Asks macOS which windows are on the screen, front to back.
@@ -23,7 +24,8 @@ enum WindowList {
                   let box = item[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: box as CFDictionary) else { return nil }
             let owner = item[kCGWindowOwnerName as String] as? String ?? ""
-            return WindowInfo(id: id, pid: pid, frame: frame, level: level, owner: owner)
+            let name = item[kCGWindowName as String] as? String ?? ""
+            return WindowInfo(id: id, pid: pid, frame: frame, level: level, owner: owner, name: name)
         }
     }
 
