@@ -100,7 +100,15 @@ final class Desktop {
     func covers(_ point: CGPoint, fresh: Bool) -> Bool {
         guard isShowing(), openArea.contains(point) else { return false }
         if fresh { refresh() }
-        return !above.contains { $0.contains(point) }
+        return !above.contains { $0.contains(point) } && !isOurs(point)
+    }
+
+    /// Our own settings window is on top of the cover too.
+    private func isOurs(_ point: CGPoint) -> Bool {
+        let fromBottom = CGPoint(x: point.x, y: scene.screen.points.height - point.y)
+        return NSApp.windows.contains {
+            $0.isVisible && $0.level.rawValue > NSWindow.Level.floating.rawValue && $0.frame.contains(fromBottom)
+        }
     }
 
     func realWindow(at point: CGPoint) -> CGWindowID? {

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import QuartzCore
 
 @MainActor
@@ -9,7 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var filter = HeadFilter()
     private var desktop: Desktop?
     private var tap: EventTap?
-    private var menu: StatusMenu?
+    private let settings = AppSettings()
+    private var panel: SettingsPanel?
+    private var watching: Set<AnyCancellable> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         QuitKey.install()
@@ -39,25 +42,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.tap = tap
 
-        addMenu()
+        addSettings(on: screen)
         tracker.onSighting = { [weak self] in self?.moveHead($0) }
         tracker.start { print($0) }
         print("Press Control + Option + Q to quit.")
     }
 
-    private func addMenu() {
-        let saved = UserDefaults.standard.double(forKey: "boost")
-        if saved > 0 { filter.boost = saved }
-        let menu = StatusMenu(boost: filter.boost)
-        menu.onPause = { [weak self] paused in
+    /// Use the settings now, and again each time you change one.
+    private func addSettings(on screen: NSScreen) {
+        settings.recentre = { [weak self] in self?.filter.recentre() }
+        settings.$stillness.sink { [weak self] in self?.filter.stillness = $0 / 10 }.store(in: &watching)
+        settings.$boost.sink { [weak self] in self?.filter.boost = $0 }.store(in: &watching)
+        settings.$paused.dropFirst().sink { [weak self] paused in
             if paused { self?.cover?.orderOut(nil) } else { self?.cover?.orderFrontRegardless() }
-        }
-        menu.onRecentre = { [weak self] in self?.filter.recentre() }
-        menu.onBoost = { [weak self] in
-            self?.filter.boost = $0
-            UserDefaults.standard.set($0, forKey: "boost")
-        }
-        self.menu = menu
+        }.store(in: &watching)
+        panel = SettingsPanel(settings: settings, screen: screen)
     }
 
     private func moveHead(_ seen: Sighting?) {

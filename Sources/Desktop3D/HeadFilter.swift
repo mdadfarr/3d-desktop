@@ -33,9 +33,6 @@ struct OneEuro {
 /// Keeps the view completely still until you really move (hysteresis).
 /// It takes a bigger move to start than to stop, so it can't flicker between the two.
 struct StillHead {
-    private let startMove = 0.6 // cm from the resting place
-    private let startLean = 0.04 // 4% closer or further away
-    private let stopMove = 0.35 // cm, for this long:
     private let stopTime = 0.4 // seconds
 
     private var rest: Sighting? // where the view is frozen, or nil while you move
@@ -45,7 +42,10 @@ struct StillHead {
     private var lastSpot = Sighting(x: 0, y: 0, eyeGap: 1)
     private var spotTime = 0.0
 
-    mutating func next(_ now: Sighting, time: Double, passed: Double) -> Sighting {
+    /// `startMove` is how far you must move before the view moves, in cm.
+    mutating func next(_ now: Sighting, startMove: Double, time: Double, passed: Double) -> Sighting {
+        let startLean = 0.04 * startMove / 0.6 // closer or further away
+        let stopMove = startMove * 0.58
         guard let before = shown else {
             shown = now
             rest = now
@@ -88,6 +88,8 @@ struct StillHead {
 struct HeadFilter {
     /// How much your movement is multiplied. 1 is real life.
     var boost = 2.0
+    /// How far you must move before the view moves, in cm.
+    var stillness = 0.6
     private var x = OneEuro()
     private var y = OneEuro()
     private var gap = OneEuro(calm: 0.4, speedUp: 0.01)
@@ -116,7 +118,7 @@ struct HeadFilter {
             y: y.next(seen.y, passed: passed),
             eyeGap: gap.next(seen.eyeGap, passed: passed)
         )
-        let now = still.next(calm, time: time, passed: passed)
+        let now = still.next(calm, startMove: stillness, time: time, passed: passed)
 
         guard let middle else {
             // The average of the first 15 looks is the middle.

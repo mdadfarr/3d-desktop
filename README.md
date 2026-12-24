@@ -28,7 +28,11 @@ After you turn one on, quit the terminal and run the command again. Everything s
 | Click a far window | Bring it to the front |
 | Control + Option + Q | Quit |
 
-The cube in the menu bar lets you pause, set the middle, and change how much your head movement counts.
+Click the **cube in the menu bar** to open the settings:
+
+- **Stillness:** how far your head must move before the view moves
+- **Head movement:** how much you see when you lean
+- **Use This as the Middle**, **Pause** and **Quit**
 
 ## How it works
 
@@ -43,5 +47,5 @@ The cube in the menu bar lets you pause, set the middle, and change how much you
 
 - It works on one screen.
 - Desktop icons are not shown.
-- Text you type shows slightly late, because you see a copy.
+- In a window that you pushed back, text shows slightly late, because you see a copy. The front window is the real one.
 - The 3D effect is only right for one person at a time.
