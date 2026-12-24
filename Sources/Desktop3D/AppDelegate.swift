@@ -1,11 +1,12 @@
 import AppKit
+import QuartzCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var cover: CoverWindow?
     private var scene: SceneView?
     private let tracker = HeadTracker()
-    private var middle: Sighting?
+    private var filter = HeadFilter()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         QuitKey.install()
@@ -25,14 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         print("Press Control + Option + Q to quit.")
     }
 
-    /// The first time we see you is the middle. After that, only your movement counts.
     private func moveHead(_ seen: Sighting?) {
         guard let scene, let seen else { return } // no face: keep the last position
-        let middle = self.middle ?? seen
-        self.middle = middle
-        scene.target.x = (seen.x - middle.x) * 2
-        scene.target.y = (seen.y - middle.y) * 2
-        scene.target.z = Head.normalDistance * middle.eyeGap / seen.eyeGap
+        scene.target = filter.next(seen, time: CACurrentMediaTime())
     }
 
     private func size(of screen: NSScreen) -> ScreenSize {
