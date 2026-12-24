@@ -17,14 +17,22 @@ final class SceneView: NSView {
     private let stage = CALayer()
     private let hole = CAShapeLayer()
     private var holes: [CGRect] = []
+    private let photo: CGImage?
+    private let pixelsPerPoint: CGFloat
     private let room: Room
+    private var wallpaper: Wallpaper?
+    private var backdrop: Backdrop
     private var link: CADisplayLink?
     private var lastTime = 0.0
     private var drawnHead: Head?
 
-    init(screen: ScreenSize, wallpaper: NSImage?) {
+    init(screen: ScreenSize, photo: CGImage?, pixelsPerPoint: CGFloat) {
         self.screen = screen
-        room = Room(screen: screen, wallpaper: wallpaper)
+        self.photo = photo
+        self.pixelsPerPoint = pixelsPerPoint
+        let room = Room(screen: screen, wallpaper: photo.map { NSImage(cgImage: $0, size: .zero) })
+        self.room = room
+        backdrop = room
         super.init(frame: CGRect(origin: .zero, size: screen.points))
         let root = CALayer()
         layer = root
@@ -45,6 +53,18 @@ final class SceneView: NSView {
         let link = displayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
+    }
+
+    /// Switch between the 3D wallpaper and the room with your wallpaper on the back wall.
+    func show3DWallpaper(_ on: Bool) {
+        if on, wallpaper == nil, let photo {
+            wallpaper = Wallpaper(photo: photo, screen: screen, pixelsPerPoint: pixelsPerPoint)
+            wallpaper?.onReady = { [weak self] in self?.drawnHead = nil }
+        }
+        backdrop.backdropLayer.removeFromSuperlayer()
+        if on, let wallpaper { backdrop = wallpaper } else { backdrop = room }
+        stage.insertSublayer(backdrop.backdropLayer, at: 0)
+        drawnHead = nil // draw it again
     }
 
     func add(_ card: Card) {
@@ -112,8 +132,8 @@ final class SceneView: NSView {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        // The room only changes when your head moves.
-        if headMoved { room.draw(head: head) }
+        // What is behind the windows only changes when your head moves.
+        if headMoved { backdrop.draw(head: head) }
         for card in cards where card.parent == nil { card.step(passed) }
         for card in cards where card.parent != nil { card.step(passed) }
         for card in cards { card.draw(head: head, screen: screen) }

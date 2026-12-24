@@ -17,6 +17,7 @@ struct SettingsView: View {
                 Slider(value: $settings.boost, in: 1...3)
                 Text(boostText).font(.callout).foregroundStyle(.secondary)
             }
+            Toggle("3D wallpaper", isOn: $settings.wallpaper3D)
             Divider()
             HStack {
                 Button("Use This as the Middle") { settings.recentre() }

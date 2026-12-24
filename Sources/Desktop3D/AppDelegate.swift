@@ -20,7 +20,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard Permissions.canRecordScreen(), Permissions.canControlWindows() else { exit(1) }
         Watchdog.start()
 
-        let scene = SceneView(screen: size(of: screen), wallpaper: wallpaper(of: screen))
+        let scene = SceneView(
+            screen: size(of: screen),
+            photo: wallpaper(of: screen),
+            pixelsPerPoint: screen.backingScaleFactor
+        )
         let controls = Controls(scene: scene)
         let desktop = Desktop(scene: scene, controls: controls, pixelsPerPoint: screen.backingScaleFactor, openArea: openArea(of: screen))
         controls.realWindow = { [weak desktop] in desktop?.realWindow(at: $0) }
@@ -53,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.recentre = { [weak self] in self?.filter.recentre() }
         settings.$stillness.sink { [weak self] in self?.filter.stillness = $0 / 10 }.store(in: &watching)
         settings.$boost.sink { [weak self] in self?.filter.boost = $0 }.store(in: &watching)
+        settings.$wallpaper3D.sink { [weak self] in self?.scene?.show3DWallpaper($0) }.store(in: &watching)
         settings.$paused.dropFirst().sink { [weak self] paused in
             if paused { self?.cover?.orderOut(nil) } else { self?.cover?.orderFrontRegardless() }
         }.store(in: &watching)
@@ -76,7 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return CGRect(x: open.minX, y: screen.frame.height - open.maxY, width: open.width, height: open.height)
     }
 
-    private func wallpaper(of screen: NSScreen) -> NSImage? {
-        NSWorkspace.shared.desktopImageURL(for: screen).flatMap { NSImage(contentsOf: $0) }
+    private func wallpaper(of screen: NSScreen) -> CGImage? {
+        let photo = NSWorkspace.shared.desktopImageURL(for: screen).flatMap { Wallpaper.load($0) }
+        if photo == nil { print("Could not read your wallpaper. Pick a photo in System Settings > Wallpaper.") }
+        return photo
     }
 }
