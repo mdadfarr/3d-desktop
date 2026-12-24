@@ -10,6 +10,7 @@ final class SceneView: NSView {
     private(set) var head = Head()
     private(set) var cards: [Card] = []
     var onTick: (() -> Void)?
+    var controls: Controls?
 
     private let room: Room
     private var link: CADisplayLink?
@@ -50,6 +51,26 @@ final class SceneView: NSView {
             .filter { $0.frameOnScreen(head: head, screen: screen).contains(point) }
             .min { ($0.depth, $0.order) < ($1.depth, $1.order) }
     }
+
+    // The mouse, while the cover window gets the events itself.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private func point(of event: NSEvent) -> CGPoint {
+        CGPoint(x: event.locationInWindow.x, y: screen.points.height - event.locationInWindow.y)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        _ = controls?.scroll(
+            at: point(of: event),
+            amount: event.scrollingDeltaY,
+            option: event.modifierFlags.contains(.option),
+            momentum: !event.momentumPhase.isEmpty
+        )
+    }
+
+    override func mouseDown(with event: NSEvent) { _ = controls?.mouseDown(at: point(of: event)) }
+    override func mouseDragged(with event: NSEvent) { _ = controls?.mouseDragged(to: point(of: event)) }
+    override func mouseUp(with event: NSEvent) { _ = controls?.mouseUp() }
 
     @objc private func tick(_ link: CADisplayLink) {
         let passed = min(0.05, max(0, link.timestamp - lastTime))

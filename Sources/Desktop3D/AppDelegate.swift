@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let scene = SceneView(screen: size(of: screen), wallpaper: wallpaper(of: screen))
         FakeWindows.make(screen: scene.screen).forEach(scene.add)
+        scene.controls = Controls(scene: scene)
         scene.onTick = { [weak self] in self?.followMouse() }
         let cover = CoverWindow(screen: screen, content: scene)
         cover.orderFrontRegardless()
@@ -23,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Until the webcam works, the mouse is the head.
     private func followMouse() {
         guard let scene else { return }
+        // Keep the head still while you push or drag, so the card doesn't slide away.
+        if NSEvent.modifierFlags.contains(.option) || NSEvent.pressedMouseButtons != 0 { return }
         let mouse = NSEvent.mouseLocation
         let size = scene.screen.points
         scene.target.x = (mouse.x / size.width - 0.5) * 50

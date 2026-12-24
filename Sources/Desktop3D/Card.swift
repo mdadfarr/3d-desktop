@@ -45,6 +45,35 @@ final class Card {
         self.offset = offset
     }
 
+    /// Scroll to push the card back or pull it closer.
+    func push(_ amount: Double) {
+        let eye = Head.normalDistance
+        goalDepth = (eye + goalDepth) * exp(amount * 0.004) - eye
+        goalDepth = min(max(goalDepth, 0), deepest)
+        if goalDepth < 0.5 { goalDepth = 0 }
+    }
+
+    /// A card never gets smaller than 15%, or thinner than 120 points,
+    /// so you can always point at it and pull it back.
+    private var deepest: Double {
+        let smallest = min(1, max(0.15, 120 / size.width))
+        return Head.normalDistance / smallest - Head.normalDistance
+    }
+
+    /// Move the card so that it stays under the mouse. Far cards must travel further.
+    func drag(by delta: CGSize, head: Head, screen: ScreenSize) {
+        returning = false
+        let s = Projection.scale(depth: depth, head: head)
+        let lean = 13.0 // you can still see this far past the edge when you lean
+        let limitX = (screen.halfWidth + lean - 1) / s - lean
+        let limitY = screen.halfHeight / s
+        let cmPerPoint = 1 / (screen.pointsPerCm * s)
+        let x = Double(home.x + offset.x) + Double(delta.width) * cmPerPoint
+        let y = Double(home.y + offset.y) + Double(delta.height) * cmPerPoint
+        offset.x = min(max(x, -limitX), limitX) - home.x
+        offset.y = min(max(y, -limitY), limitY) - home.y
+    }
+
     func goHome() {
         goalDepth = 0
         returning = true
