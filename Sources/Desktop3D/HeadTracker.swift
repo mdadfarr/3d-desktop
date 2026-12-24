@@ -11,8 +11,9 @@ struct Sighting {
 
 /// Finds your eyes in the webcam picture, using Apple's Vision library.
 final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
-    /// Called on the main thread. nil means that no face was found.
-    var onSighting: ((Sighting?) -> Void)?
+    /// Called on the main thread, with the time that the camera took the picture.
+    /// nil means that no face was found.
+    var onSighting: ((Sighting?, Double) -> Void)?
 
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "camera")
@@ -20,6 +21,8 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     private var lastFace: CGPoint?
     private var lastEyes = CGPoint.zero
     private var stillFrames = 0
+    private var steadyGap: Double?
+    private var lastLook = 0.0
     private var frame = 0
     private let realEyeGap = 6.3 // cm, for most adults
 
@@ -61,18 +64,20 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let picture = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        // When you have been still for a second, check only every second picture.
+        // When you have been still for 10 seconds, check only every second picture.
         frame += 1
-        if stillFrames > 30 && frame % 2 != 0 { return }
+        if stillFrames > 300 && frame % 2 != 0 { return }
         try? VNImageRequestHandler(cvPixelBuffer: picture, options: [:]).perform([request])
         let size = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
-        let sighting = pickFace(request.results ?? []).flatMap { look(at: $0, size: size) }
+        let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+        let sighting = pickFace(request.results ?? []).flatMap { look(at: $0, size: size, time: time) }
+        if sighting == nil { steadyGap = nil }
         if let sighting {
             let moved = hypot(sighting.x - lastEyes.x, sighting.y - lastEyes.y)
             stillFrames = moved < 0.4 ? stillFrames + 1 : 0
             if moved >= 0.4 { lastEyes = CGPoint(x: sighting.x, y: sighting.y) }
         }
-        DispatchQueue.main.async { self.onSighting?(sighting) }
+        DispatchQueue.main.async { self.onSighting?(sighting, time) }
     }
 
     /// Stay with the same person. If nobody was there before, take the closest face.
@@ -91,17 +96,21 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         hypot(face.boundingBox.midX - point.x, face.boundingBox.midY - point.y)
     }
 
-    private func look(at face: VNFaceObservation, size: CGSize) -> Sighting? {
-        guard let marks = face.landmarks,
-              let leftEye = marks.leftPupil ?? marks.leftEye,
-              let rightEye = marks.rightPupil ?? marks.rightEye else { return nil }
+    private func look(at face: VNFaceObservation, size: CGSize, time: Double) -> Sighting? {
+        // Use the outline of the eyes, not the pupils. Pupils move when you only look around.
+        guard let marks = face.landmarks, let leftEye = marks.leftEye, let rightEye = marks.rightEye else { return nil }
         let a = middle(leftEye.pointsInImage(imageSize: size))
         let b = middle(rightEye.pointsInImage(imageSize: size))
         let gap = Double(hypot(a.x - b.x, a.y - b.y))
         guard gap > 8 else { return nil }
 
         // Your eyes are 6.3 cm apart, so the gap tells us how many cm one pixel is.
-        let cmPerPixel = realEyeGap / gap
+        // The gap shakes, and gets smaller when you turn your head, so change it slowly.
+        let before = steadyGap ?? gap
+        let steady = before + (gap - before) * (1 - exp(-min(max(time - lastLook, 0), 0.1) / 0.5))
+        steadyGap = steady
+        lastLook = time
+        let cmPerPixel = realEyeGap / steady
         let right = Double(a.x + b.x - size.width) / 2
         let up = Double(a.y + b.y - size.height) / 2
         return Sighting(

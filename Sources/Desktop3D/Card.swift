@@ -5,7 +5,10 @@ import CoreVideo
 @MainActor
 final class Card {
     let id: CGWindowID
-    let layer = CALayer()
+    /// Holds the shadow and the picture.
+    let layer: CALayer = StillLayer()
+    private let shadow: CALayer = StillLayer()
+    private let front: CALayer = StillLayer()
     var pid: pid_t = 0
     private(set) var realFrame = CGRect.zero
     private(set) var size: CGSize // in points
@@ -38,9 +41,10 @@ final class Card {
     init(id: CGWindowID, frame: CGRect, screen: ScreenSize) {
         self.id = id
         size = frame.size
-        layer.shadowOpacity = 0.45
-        layer.shadowRadius = 22
-        layer.shadowOffset = CGSize(width: 0, height: -12)
+        shadow.contents = Shadow.picture
+        shadow.contentsCenter = Shadow.stretch
+        layer.addSublayer(shadow)
+        layer.addSublayer(front)
         move(to: frame, screen: screen)
     }
 
@@ -53,7 +57,8 @@ final class Card {
             y: (frame.midY - screen.points.height / 2) / screen.pointsPerCm
         )
         layer.bounds = CGRect(origin: .zero, size: size)
-        layer.shadowPath = CGPath(roundedRect: layer.bounds, cornerWidth: 10, cornerHeight: 10, transform: nil)
+        front.frame = layer.bounds
+        shadow.frame = layer.bounds.insetBy(dx: -Shadow.margin, dy: -Shadow.margin)
     }
 
     /// `isOld` is for a picture from before, until a new one arrives.
@@ -62,7 +67,7 @@ final class Card {
         if !isOld { isFresh = true }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer.contents = CVPixelBufferGetIOSurface(picture)?.takeUnretainedValue()
+        front.contents = CVPixelBufferGetIOSurface(picture)?.takeUnretainedValue()
         CATransaction.commit()
     }
 

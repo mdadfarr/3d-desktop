@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let tracker = HeadTracker()
     private var filter = HeadFilter()
     private var head = Head()
+    private var lastSeen = 0.0
     private let memory = Memory()
     private var places: Places?
     private let tap = EventTap()
@@ -33,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         places.start()
 
         addSettings(on: screen)
-        tracker.onSighting = { [weak self] in self?.moveHead($0) }
+        tracker.onSighting = { [weak self] in self?.moveHead($0, time: $1) }
         tracker.start { print($0) }
         print("Press Control + Option + Q to quit.")
     }
@@ -69,10 +70,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel = SettingsPanel(settings: settings, screen: screen)
     }
 
-    private func moveHead(_ seen: Sighting?) {
+    private func moveHead(_ seen: Sighting?, time: Double) {
         guard let seen else { return } // no face: keep the last position
-        head = filter.next(seen, time: CACurrentMediaTime())
-        for place in places?.all ?? [] { place.scene.target = head }
+        head = filter.next(seen, time: time)
+        for place in places?.all ?? [] { place.scene.glide.aim(at: head, passed: time - lastSeen) }
+        lastSeen = time
     }
 
     private func size(of screen: NSScreen) -> ScreenSize {

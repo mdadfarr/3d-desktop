@@ -5,9 +5,10 @@ import QuartzCore
 @MainActor
 final class SceneView: NSView {
     let screen: ScreenSize
-    /// Where the head really is. The drawn head follows it smoothly.
-    var target = Head()
+    /// The head position that is drawn now.
     private(set) var head: Head
+    /// Set the newest position from the camera here. The drawn head glides to it.
+    var glide: Glide
     private(set) var cards: [Card] = []
     var onTick: (() -> Void)?
 
@@ -16,13 +17,12 @@ final class SceneView: NSView {
     private var link: CADisplayLink?
     private var lastTime = 0.0
     private var drawnHead: Head?
-    private var stillTime = 0.0
 
     init(screen: ScreenSize, backdrop: Backdrop, head: Head) {
         self.screen = screen
         self.backdrop = backdrop
         self.head = head
-        target = head
+        glide = Glide(head)
         super.init(frame: CGRect(origin: .zero, size: screen.points))
         let root = CALayer()
         layer = root
@@ -79,30 +79,16 @@ final class SceneView: NSView {
         lastTime = link.timestamp
         onTick?()
 
-        // Move part of the way each time: fast at first, then slower.
-        let k = 1 - exp(-passed / 0.05)
-        head.x += (target.x - head.x) * k
-        head.y += (target.y - head.y) * k
-        head.z += (target.z - head.z) * k
-
-        // Ignore movement that is too small to see.
+        head = glide.next(after: head, passed: passed)
         let headMoved = drawnHead.map {
-            abs($0.x - head.x) + abs($0.y - head.y) + abs($0.z - head.z) > 0.02
+            abs($0.x - head.x) + abs($0.y - head.y) + abs($0.z - head.z) > 0.0005
         } ?? true
-        if headMoved { drawnHead = head } else { head = drawnHead ?? head }
+        if headMoved { drawnHead = head }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         // What is behind the windows only changes when your head moves.
         if headMoved { backdrop.draw(head: head) }
-        // While you sit still, macOS keeps the wallpaper as one flat picture. Then it
-        // doesn't have to put all the layers together again when a window moves.
-        stillTime = headMoved ? 0 : stillTime + passed
-        let isFlat = stillTime > 0.5
-        if backdrop.layer.shouldRasterize != isFlat {
-            backdrop.layer.rasterizationScale = window?.backingScaleFactor ?? 2
-            backdrop.layer.shouldRasterize = isFlat
-        }
         for card in cards where card.parent == nil { card.step(passed) }
         for card in cards where card.parent != nil { card.step(passed) }
         for card in cards { card.draw(head: head, screen: screen) }

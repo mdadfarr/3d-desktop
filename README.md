@@ -56,7 +56,7 @@ Only the middle part shows when you sit still. The rest shows when you lean.
 ## How it works
 
 1. `HeadTracker` finds your eyes in the webcam picture.
-2. `HeadFilter` turns that into a steady head position.
+2. `HeadFilter` turns that into a steady head position, and `Glide` fills in the steps between two camera pictures.
 3. `Desktop` keeps one `Card` for each real window: a live copy and 3 numbers (left/right, up/down, depth).
 4. `Projection` draws a line from your eye to each card. Where the line crosses the screen is where the card is drawn.
 5. `LayeredWallpaper` slides the pictures of the wallpaper: far ones more, near ones less.

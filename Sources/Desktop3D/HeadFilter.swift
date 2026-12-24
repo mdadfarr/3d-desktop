@@ -8,7 +8,7 @@ struct OneEuro {
     private var value: Double?
     private var speed = 0.0
 
-    init(calm: Double = 0.8, speedUp: Double = 0.12) {
+    init(calm: Double = 0.8, speedUp: Double = 0.5) {
         self.calm = calm
         self.speedUp = speedUp
     }
@@ -37,6 +37,7 @@ struct StillHead {
 
     private var rest: Sighting? // where the view is frozen, or nil while you move
     private var shown: Sighting?
+    private var last = Sighting(x: 0, y: 0, eyeGap: 1)
     private var gapX = 0.0 // how far the view is behind your head
     private var gapY = 0.0
     private var lastSpot = Sighting(x: 0, y: 0, eyeGap: 1)
@@ -46,6 +47,7 @@ struct StillHead {
     mutating func next(_ now: Sighting, startMove: Double, time: Double, passed: Double) -> Sighting {
         let startLean = 0.04 * startMove / 0.6 // closer or further away
         let stopMove = startMove * 0.58
+        defer { last = now }
         guard let before = shown else {
             shown = now
             rest = now
@@ -62,13 +64,15 @@ struct StillHead {
             lastSpot = now
             spotTime = time
         }
-        let fade = exp(-min(passed, 0.1) / 0.12)
+        // Catch up while you move, not all at once. Then the start is soft.
+        let step = hypot(now.x - last.x, now.y - last.y)
+        let fade = exp(-step - min(passed, 0.1) / 1.5)
         gapX *= fade
         gapY *= fade
         let result = Sighting(
             x: now.x + gapX,
             y: now.y + gapY,
-            eyeGap: before.eyeGap + (now.eyeGap - before.eyeGap) * (1 - fade)
+            eyeGap: before.eyeGap + (now.eyeGap - before.eyeGap) * (1 - exp(-min(passed, 0.1) / 0.35))
         )
         shown = result
 
@@ -92,7 +96,7 @@ struct HeadFilter {
     var stillness = 0.6
     private var x = OneEuro()
     private var y = OneEuro()
-    private var gap = OneEuro(calm: 0.4, speedUp: 0.01)
+    private var gap = OneEuro(calm: 0.15, speedUp: 0.004)
     private var still = StillHead()
     private var firstLooks: [Sighting] = []
     private var middle: Sighting?
@@ -110,7 +114,7 @@ struct HeadFilter {
         if passed > 0.5 { // you were away, so don't glide from the old place
             x = OneEuro()
             y = OneEuro()
-            gap = OneEuro(calm: 0.4, speedUp: 0.01)
+            gap = OneEuro(calm: 0.15, speedUp: 0.004)
             still = StillHead()
         }
         let calm = Sighting(
