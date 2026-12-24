@@ -4,6 +4,8 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var cover: CoverWindow?
     private var scene: SceneView?
+    private let tracker = HeadTracker()
+    private var middle: Sighting?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         QuitKey.install()
@@ -12,24 +14,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let scene = SceneView(screen: size(of: screen), wallpaper: wallpaper(of: screen))
         FakeWindows.make(screen: scene.screen).forEach(scene.add)
         scene.controls = Controls(scene: scene)
-        scene.onTick = { [weak self] in self?.followMouse() }
         let cover = CoverWindow(screen: screen, content: scene)
         cover.orderFrontRegardless()
         scene.start()
         self.cover = cover
         self.scene = scene
+
+        tracker.onSighting = { [weak self] in self?.moveHead($0) }
+        tracker.start { print($0) }
         print("Press Control + Option + Q to quit.")
     }
 
-    /// Until the webcam works, the mouse is the head.
-    private func followMouse() {
-        guard let scene else { return }
-        // Keep the head still while you push or drag, so the card doesn't slide away.
-        if NSEvent.modifierFlags.contains(.option) || NSEvent.pressedMouseButtons != 0 { return }
-        let mouse = NSEvent.mouseLocation
-        let size = scene.screen.points
-        scene.target.x = (mouse.x / size.width - 0.5) * 50
-        scene.target.y = (0.5 - mouse.y / size.height) * 30
+    /// The first time we see you is the middle. After that, only your movement counts.
+    private func moveHead(_ seen: Sighting?) {
+        guard let scene, let seen else { return } // no face: keep the last position
+        let middle = self.middle ?? seen
+        self.middle = middle
+        scene.target.x = (seen.x - middle.x) * 2
+        scene.target.y = (seen.y - middle.y) * 2
+        scene.target.z = Head.normalDistance * middle.eyeGap / seen.eyeGap
     }
 
     private func size(of screen: NSScreen) -> ScreenSize {
