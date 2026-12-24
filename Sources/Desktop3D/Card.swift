@@ -1,4 +1,5 @@
 import AppKit
+import CoreVideo
 
 /// One window in the 3D scene: a picture and 3 numbers (left/right, up/down, depth).
 @MainActor
@@ -17,6 +18,7 @@ final class Card {
     /// 0 is the front window, 1 is the one under it, and so on.
     var order = 0
     private var returning = false
+    private var picture: CVPixelBuffer? // keep it, or macOS reuses its memory while we show it
 
     init(id: CGWindowID, frame: CGRect, screen: ScreenSize) {
         self.id = id
@@ -36,6 +38,14 @@ final class Card {
         )
         layer.bounds = CGRect(origin: .zero, size: size)
         layer.shadowPath = CGPath(roundedRect: layer.bounds, cornerWidth: 10, cornerHeight: 10, transform: nil)
+    }
+
+    func show(_ picture: CVPixelBuffer) {
+        self.picture = picture
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.contents = CVPixelBufferGetIOSurface(picture)?.takeUnretainedValue()
+        CATransaction.commit()
     }
 
     /// Put it at a depth right away, without moving there slowly.

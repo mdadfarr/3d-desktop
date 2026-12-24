@@ -1,0 +1,38 @@
+import AppKit
+
+/// One real window. The frame is measured from the top left corner of the screen.
+struct WindowInfo {
+    let id: CGWindowID
+    let pid: pid_t
+    let frame: CGRect
+    let level: Int
+    let owner: String
+}
+
+/// Asks macOS which windows are on the screen, front to back.
+enum WindowList {
+    static func all() -> [WindowInfo] {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+        let me = ProcessInfo.processInfo.processIdentifier
+        return list.compactMap { item in
+            guard let id = item[kCGWindowNumber as String] as? CGWindowID,
+                  let pid = item[kCGWindowOwnerPID as String] as? pid_t, pid != me,
+                  let level = item[kCGWindowLayer as String] as? Int,
+                  let alpha = item[kCGWindowAlpha as String] as? Double, alpha > 0.05,
+                  let box = item[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: box as CFDictionary) else { return nil }
+            let owner = item[kCGWindowOwnerName as String] as? String ?? ""
+            return WindowInfo(id: id, pid: pid, frame: frame, level: level, owner: owner)
+        }
+    }
+
+    /// Normal app windows on this screen. Skips tiny helper windows.
+    static func normal(in all: [WindowInfo], screen: CGSize) -> [WindowInfo] {
+        let area = CGRect(origin: .zero, size: screen)
+        return all.filter {
+            $0.level == 0 && $0.frame.width >= 100 && $0.frame.height >= 60
+                && area.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY))
+        }
+    }
+}
