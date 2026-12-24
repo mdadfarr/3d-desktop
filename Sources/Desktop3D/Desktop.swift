@@ -18,39 +18,121 @@ final class Desktop {
     private var expected: Set<CGWindowID> = []
     private var waitingSince: Double?
     private var waiting: Set<CGWindowID> = []
-    private var remembered: [CGWindowID: (depth: Double, offset: CGPoint)] = [:]
+    private let memory: Memory
     private(set) var windows: [WindowInfo] = []
     private var above: [CGRect] = [] // menus and panels that are on top of the cover
     /// The part of the screen without the menu bar and the Dock.
     private let openArea: CGRect
-    var isShowing: () -> Bool = { true }
+    /// True when the scene is complete and you may see it.
+    var isReady = false
+    /// Called with the places where you see real windows.
+    var onFront: (([CGRect]) -> Void)?
+    /// False while you are on another macOS desktop.
+    private var isAwake = true
+    private var slidingSince: Double?
+    private var isLooking = false
+    private var changes = 0
+    private var noRetryBefore: [CGWindowID: Double] = [:]
+    private let looking = DispatchQueue(label: "window list", qos: .userInteractive)
     private var front: CGWindowID?
     private var lastRefresh = 0.0
     private let mostWindows = 12
+    private let start = CACurrentMediaTime()
 
-    init(scene: SceneView, controls: Controls, cover: CoverWindow, pixelsPerPoint: CGFloat, openArea: CGRect) {
+    init(scene: SceneView, controls: Controls, cover: CoverWindow, memory: Memory, pixelsPerPoint: CGFloat, openArea: CGRect) {
         self.openArea = openArea
         self.scene = scene
         self.controls = controls
         self.cover = cover
+        self.memory = memory
         self.pixelsPerPoint = pixelsPerPoint
     }
 
-    /// Called on every screen refresh. Checks the windows about 30 times a second,
-    /// or every time while the mouse is down, because you may be dragging one.
+    /// Called on every screen refresh. Looks at the windows about 30 times a second.
+    /// That happens on another thread, so it never delays a drawing.
     func tick() {
+        guard isAwake else { return }
         let now = CACurrentMediaTime()
-        if now - lastRefresh > 0.03 || NSEvent.pressedMouseButtons != 0 {
+        if now - lastRefresh > 0.03 && !isLooking {
             lastRefresh = now
-            refresh()
+            isLooking = true
+            let before = changes
+            looking.async {
+                let all = WindowList.all()
+                DispatchQueue.main.async {
+                    self.isLooking = false
+                    // If we changed something in the meantime, this list is too old.
+                    if self.isAwake && self.changes == before { self.refresh(all) }
+                }
+            }
         }
         updateStreams(now)
+        if !isReady { isReady = isComplete(now) }
     }
 
-    private func refresh() {
+    /// Complete means that every copy has a picture. Don't wait for it longer than a second.
+    private func isComplete(_ now: Double) -> Bool {
+        guard now - start < 1 else { return true }
+        return !scene.cards.isEmpty && scene.cards.allSatisfy { live.contains($0.id) || $0.picture != nil }
+    }
+
+    /// Called when you leave this macOS desktop, and when you come back.
+    func setAwake(_ awake: Bool) {
+        guard awake != isAwake else { return }
+        isAwake = awake
+        changes += 1
+        lastRefresh = 0
+        waitingSince = nil
+        slidingSince = nil
+        guard !awake else { return }
+        // You may come back soon, so keep copying for a few seconds.
+        let before = changes
+        Task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if !isAwake && changes == before { stopStreams() }
+        }
+    }
+
+    /// Called when the scene closes. Remember where everything was.
+    func stop() {
+        isAwake = false
+        changes += 1
+        for card in scene.cards { remember(card) }
+        stopStreams()
+    }
+
+    private func stopStreams() {
+        streams.values.forEach { $0.stop() }
+        streams = [:]
+        scene.cards.forEach { $0.isFresh = false }
+    }
+
+    /// True while macOS slides to another desktop. Windows then report places halfway,
+    /// so don't believe them.
+    private func isSliding(_ all: [WindowInfo]) -> Bool {
+        guard isHalfway(all) else {
+            slidingSince = nil
+            return false
+        }
+        // A slide is short. If it takes longer, something else is going on, so don't get stuck.
+        let now = CACurrentMediaTime()
+        let since = slidingSince ?? now
+        slidingSince = since
+        return now - since < 2
+    }
+
+    private func isHalfway(_ all: [WindowInfo]) -> Bool {
+        guard let cover, cover.isOnActiveSpace else { return true }
+        let me = ProcessInfo.processInfo.processIdentifier
+        let covers = all.filter { $0.pid == me && $0.frame.width >= scene.screen.points.width - 1 }
+        guard covers.count == 1, let mine = covers.first, mine.id == CGWindowID(cover.windowNumber) else { return true }
+        return abs(mine.frame.minX) > 1 || abs(mine.frame.minY) > 1
+    }
+
+    private func refresh(_ all: [WindowInfo]) {
+        guard !isSliding(all) else { return }
         let now = CACurrentMediaTime()
         let first = scene.cards.isEmpty
-        let all = WindowList.all()
         let inFront = windowsInFront(all)
         findAbove(all)
         windows = Array(WindowList.normal(in: all, screen: scene.screen.points).prefix(mostWindows))
@@ -97,7 +179,7 @@ final class Desktop {
     /// Put the cover window behind the real windows that are on the glass, and in front
     /// of all others. When a real window closes, you see the 3D scene behind it.
     private func arrange(_ inFront: Set<CGWindowID>) {
-        guard isShowing(), let cover else { return }
+        guard let cover, cover.isVisible else { return }
         var last: CGWindowID?
         live = []
         for card in scene.cards.sorted(by: { $0.order < $1.order }) {
@@ -127,6 +209,7 @@ final class Desktop {
         let visible = inFront.intersection(known)
         if visible != live {
             if let last { cover.goBehind(last) } else { cover.goOnTop() }
+            changes += 1
         }
         // Raise a window only when the cover is over it, or its card is already there, so it can't flash.
         for card in scene.cards where card.wantsRaise && (visible.isEmpty || card.isReal) {
@@ -138,6 +221,7 @@ final class Desktop {
             card.isCovered = live.contains(card.id) && inFront.contains(card.id)
         }
         expected = live.union(expected.intersection(inFront))
+        onFront?(inFront.isEmpty ? [] : scene.cards.filter { $0.isCovered }.map { $0.realFrame })
     }
 
     private func existing(_ id: CGWindowID) -> Card? {
@@ -167,8 +251,13 @@ final class Desktop {
 
     /// True when the cover is what you see at this point.
     func covers(_ point: CGPoint, fresh: Bool) -> Bool {
-        guard isShowing(), openArea.contains(point) else { return false }
-        if fresh { refresh() }
+        guard isAwake, isReady, openArea.contains(point), let cover, cover.isVisible, cover.isOnActiveSpace else { return false }
+        if fresh {
+            changes += 1
+            let all = WindowList.all()
+            if isSliding(all) { return false }
+            refresh(all)
+        }
         return !above.contains { $0.contains(point) }
     }
 
@@ -180,8 +269,9 @@ final class Desktop {
         let card = Card(id: info.id, frame: info.frame, screen: scene.screen)
         card.pid = info.pid
         card.order = order
-        if let old = remembered[info.id] {
+        if let old = memory[info.id] {
             card.place(depth: old.depth, offset: old.offset)
+            if let picture = old.picture { card.show(picture, isOld: true) }
         } else if spread && order > 0 {
             // At the start, spread the windows out behind the front one.
             let side = order % 2 == 1 ? 1.0 : -1.0
@@ -191,11 +281,17 @@ final class Desktop {
     }
 
     private func forget(_ card: Card) {
-        if card.parent == nil { remembered[card.id] = (card.goalDepth, card.offset) }
+        remember(card)
         streams.removeValue(forKey: card.id)?.stop()
         known[card.id] = nil
         liveSince[card.id] = nil
+        noRetryBefore[card.id] = nil
         scene.remove(card)
+    }
+
+    private func remember(_ card: Card) {
+        guard card.parent == nil else { return }
+        memory.keep(Memory.Item(depth: card.goalDepth, offset: card.offset, picture: card.picture), for: card.id)
     }
 
     /// Copy only the windows that you see as copies. On the glass you see the real
@@ -216,6 +312,8 @@ final class Desktop {
             liveSince[card.id] = nil
             if let stream = streams[card.id] {
                 stream.update(pixels: pixels(of: card), rate: rate(of: card))
+            } else if now < noRetryBefore[card.id] ?? 0 {
+                continue
             } else if let window = known[card.id] {
                 copy(card, window)
             } else if !waiting.contains(card.id) {
@@ -230,6 +328,14 @@ final class Desktop {
             // Ignore a picture that arrives after we stopped copying.
             guard let self, let card, self.streams[card.id] != nil else { return }
             card.show(picture)
+        }
+        stream.onStop = { [weak self, weak card, weak stream] in
+            // Try again in a second, with a new description of the window.
+            guard let self, let card, let stream, self.streams[card.id] === stream else { return }
+            self.streams[card.id] = nil
+            self.known[card.id] = nil
+            self.noRetryBefore[card.id] = CACurrentMediaTime() + 1
+            card.isFresh = false
         }
         streams[card.id] = stream
         stream.start()
@@ -251,7 +357,11 @@ final class Desktop {
     }
 
     private func pixels(of card: Card) -> CGSize {
-        CGSize(width: card.size.width * pixelsPerPoint, height: card.size.height * pixelsPerPoint)
+        // Far windows look small, so a smaller copy is enough. Use only 4 steps, so the size
+        // doesn't change all the time.
+        let shown = Head.normalDistance / (Head.normalDistance + card.goalDepth)
+        let part = min(1, (shown * 1.2 * 4).rounded(.up) / 4)
+        return CGSize(width: card.size.width * pixelsPerPoint * part, height: card.size.height * pixelsPerPoint * part)
     }
 
     private func rate(of card: Card) -> Int32 {

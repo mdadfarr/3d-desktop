@@ -60,8 +60,9 @@ Only the middle part shows when you sit still. The rest shows when you lean.
 3. `Desktop` keeps one `Card` for each real window: a live copy and 3 numbers (left/right, up/down, depth).
 4. `Projection` draws a line from your eye to each card. Where the line crosses the screen is where the card is drawn.
 5. `LayeredWallpaper` slides the pictures of the wallpaper: far ones more, near ones less.
-6. `CoverWindow` shows the result. It sits just behind the window you use, and in front of all others.
-7. `EventTap` catches clicks and scrolls, and `Controls` turns them into new numbers for a card.
+6. `Places` keeps one 3D scene for every macOS desktop, so a scene slides away with its windows.
+7. `CoverWindow` shows the result. It sits just behind the window you use, and in front of all others.
+8. `EventTap` catches clicks and scrolls on its own thread, and `Controls` turns them into new numbers for a card.
 
 ## Known limits
 

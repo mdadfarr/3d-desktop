@@ -1,0 +1,104 @@
+import AppKit
+import ApplicationServices
+
+/// Keeps one `Place` for every macOS desktop that you visit.
+@MainActor
+final class Places: NSObject {
+    /// Called when you arrive at another desktop. nil means there is no scene here.
+    var onArrive: ((Place?) -> Void)?
+    /// Makes the scene for a desktop that you visit for the first time.
+    private let make: () -> Place
+    private(set) var all: [Place] = []
+    private var current: Place?
+    private var isPaused = false
+    private var visits = 0
+
+    init(make: @escaping () -> Place) {
+        self.make = make
+        super.init()
+    }
+
+    func start() {
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(arrive), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(appChanged), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        settle()
+    }
+
+    func pause(_ paused: Bool) {
+        isPaused = paused
+        if paused {
+            all.forEach { $0.close() }
+            all = []
+            use(nil)
+        } else {
+            settle()
+        }
+    }
+
+    @objc private func arrive() {
+        // A desktop that you visited before still has its scene, so go on at once.
+        use(here())
+        settleSoon()
+    }
+
+    @objc private func appChanged() {
+        if current == nil { settleSoon() }
+    }
+
+    /// Wait until macOS has finished sliding.
+    private func settleSoon() {
+        visits += 1
+        let visit = visits
+        Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            if visit == visits { settle() }
+        }
+    }
+
+    private func settle() {
+        guard !isPaused else { return }
+        if let place = here() { return use(place) }
+        guard !isFullScreen() else { return use(nil) }
+        let place = make()
+        all.append(place)
+        place.open()
+        use(place)
+    }
+
+    private func use(_ place: Place?) {
+        guard place !== current else { return }
+        current?.desktop.setAwake(false)
+        current = place
+        place?.desktop.setAwake(true)
+        onArrive?(place)
+    }
+
+    /// The scene of the desktop that you see now.
+    private func here() -> Place? {
+        let found = all.filter { $0.cover.isOnActiveSpace }
+        // When you remove a desktop, macOS moves its scene to another one. Keep only one.
+        for extra in found.dropFirst() {
+            extra.close()
+            all.removeAll { $0 === extra }
+        }
+        return found.first
+    }
+
+    /// A full screen app has its own desktop. It needs no 3D scene.
+    private func isFullScreen() -> Bool {
+        guard let app = NSWorkspace.shared.frontmostApplication, let screen = NSScreen.screens.first else { return false }
+        var window: CFTypeRef?
+        var answer: CFTypeRef?
+        let element = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &window)
+        guard let window else { return false }
+        AXUIElementCopyAttributeValue(window as! AXUIElement, "AXFullScreen" as CFString, &answer)
+        guard answer as? Bool == true else { return false }
+        // The app can still be in front when you are on an empty desktop. Is it really here?
+        return WindowList.all().contains {
+            $0.pid == app.processIdentifier && $0.level == 0
+                && $0.frame.width >= screen.frame.width - 2 && $0.frame.height >= screen.frame.height - 60
+        }
+    }
+}

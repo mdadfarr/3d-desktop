@@ -6,6 +6,8 @@ import ScreenCaptureKit
 final class WindowStream: NSObject, SCStreamOutput, SCStreamDelegate {
     private let queue = DispatchQueue(label: "window copy")
     private let onPicture: (CVPixelBuffer) -> Void
+    /// Called on the main thread when macOS stops the copy.
+    var onStop: (() -> Void)?
     private var capture: SCStream?
     private var pixels: CGSize
     private var rate: Int32
@@ -67,6 +69,6 @@ final class WindowStream: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        print("A window copy stopped: \(error.localizedDescription)")
+        DispatchQueue.main.async { self.onStop?() }
     }
 }

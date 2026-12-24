@@ -33,7 +33,7 @@ final class Card {
     private var waited = 0.0
     private var ready = 0.0
     private var returning = false
-    private var picture: CVPixelBuffer? // keep it, or macOS reuses its memory while we show it
+    private(set) var picture: CVPixelBuffer? // keep it, or macOS reuses its memory while we show it
 
     init(id: CGWindowID, frame: CGRect, screen: ScreenSize) {
         self.id = id
@@ -56,9 +56,10 @@ final class Card {
         layer.shadowPath = CGPath(roundedRect: layer.bounds, cornerWidth: 10, cornerHeight: 10, transform: nil)
     }
 
-    func show(_ picture: CVPixelBuffer) {
+    /// `isOld` is for a picture from before, until a new one arrives.
+    func show(_ picture: CVPixelBuffer, isOld: Bool = false) {
         self.picture = picture
-        isFresh = true
+        if !isOld { isFresh = true }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.contents = CVPixelBufferGetIOSurface(picture)?.takeUnretainedValue()

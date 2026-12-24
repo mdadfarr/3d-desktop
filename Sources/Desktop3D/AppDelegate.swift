@@ -4,12 +4,12 @@ import QuartzCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var cover: CoverWindow?
-    private var scene: SceneView?
     private let tracker = HeadTracker()
     private var filter = HeadFilter()
-    private var desktop: Desktop?
-    private var tap: EventTap?
+    private var head = Head()
+    private let memory = Memory()
+    private var places: Places?
+    private let tap = EventTap()
     private let settings = AppSettings()
     private var panel: SettingsPanel?
     private var watching: Set<AnyCancellable> = []
@@ -20,38 +20,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard Permissions.canRecordScreen(), Permissions.canControlWindows() else { exit(1) }
         Watchdog.start()
 
-        let scene = SceneView(screen: size(of: screen), backdrop: backdrop(named: settings.wallpaper, on: screen))
-        let controls = Controls(scene: scene)
-        let cover = CoverWindow(screen: screen, content: scene)
-        let desktop = Desktop(
-            scene: scene,
-            controls: controls,
-            cover: cover,
-            pixelsPerPoint: screen.backingScaleFactor,
-            openArea: openArea(of: screen)
-        )
-        controls.realWindow = { [weak desktop] in desktop?.realWindow(at: $0) }
-        controls.onRaise = { WindowRaiser.raise(pid: $0.pid, frame: $0.realFrame) }
-        scene.onTick = { [weak desktop] in desktop?.tick() }
-        self.desktop = desktop
-        cover.ignoresMouseEvents = true // clicks go through to the real apps
-        cover.orderFrontRegardless()
-        desktop.isShowing = { [weak cover] in cover?.isVisible == true && cover?.isOnActiveSpace == true }
-        scene.start()
-        self.cover = cover
-        self.scene = scene
-
-        let tap = EventTap(controls: controls, desktop: desktop)
         guard tap.start() else {
             print("Could not catch clicks. Check the Accessibility permission.")
             exit(1)
         }
-        self.tap = tap
+        let places = Places { [unowned self] in self.makePlace(on: screen) }
+        places.onArrive = { [tap] in
+            tap.setFront([])
+            tap.place = $0
+        }
+        self.places = places
+        places.start()
 
         addSettings(on: screen)
         tracker.onSighting = { [weak self] in self?.moveHead($0) }
         tracker.start { print($0) }
         print("Press Control + Option + Q to quit.")
+    }
+
+    private func makePlace(on screen: NSScreen) -> Place {
+        let place = Place(
+            screen: screen,
+            size: size(of: screen),
+            openArea: openArea(of: screen),
+            backdrop: backdrop(named: settings.wallpaper, on: screen),
+            memory: memory,
+            head: head
+        )
+        place.desktop.onFront = { [tap, weak place] areas in
+            if let place, tap.place === place { tap.setFront(areas) }
+        }
+        return place
     }
 
     /// Use the settings now, and again each time you change one.
@@ -61,17 +60,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$boost.sink { [weak self] in self?.filter.boost = $0 }.store(in: &watching)
         settings.$wallpaper.dropFirst().sink { [weak self] name in
             guard let self else { return }
-            self.scene?.show(self.backdrop(named: name, on: screen))
+            _ = WallpaperLibrary.load(name, again: true)
+            for place in self.places?.all ?? [] {
+                place.scene.show(self.backdrop(named: name, on: screen))
+            }
         }.store(in: &watching)
-        settings.$paused.dropFirst().sink { [weak self] paused in
-            if paused { self?.cover?.orderOut(nil) } else { self?.cover?.orderFrontRegardless() }
-        }.store(in: &watching)
+        settings.$paused.dropFirst().sink { [weak self] in self?.places?.pause($0) }.store(in: &watching)
         panel = SettingsPanel(settings: settings, screen: screen)
     }
 
     private func moveHead(_ seen: Sighting?) {
-        guard let scene, let seen else { return } // no face: keep the last position
-        scene.target = filter.next(seen, time: CACurrentMediaTime())
+        guard let seen else { return } // no face: keep the last position
+        head = filter.next(seen, time: CACurrentMediaTime())
+        for place in places?.all ?? [] { place.scene.target = head }
     }
 
     private func size(of screen: NSScreen) -> ScreenSize {

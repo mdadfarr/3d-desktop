@@ -13,13 +13,14 @@ struct WindowInfo {
 /// Asks macOS which windows are on the screen, front to back.
 enum WindowList {
     static func all() -> [WindowInfo] {
+        let me = ProcessInfo.processInfo.processIdentifier
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
         return list.compactMap { item in
             guard let id = item[kCGWindowNumber as String] as? CGWindowID,
                   let pid = item[kCGWindowOwnerPID as String] as? pid_t,
                   let level = item[kCGWindowLayer as String] as? Int,
-                  let alpha = item[kCGWindowAlpha as String] as? Double, alpha > 0.05,
+                  let alpha = item[kCGWindowAlpha as String] as? Double, alpha > 0.05 || pid == me,
                   let box = item[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: box as CFDictionary) else { return nil }
             let owner = item[kCGWindowOwnerName as String] as? String ?? ""

@@ -26,8 +26,18 @@ enum WallpaperLibrary {
         return names + [macWallpaper]
     }
 
+    /// The pictures of the last wallpaper, so all desktops share the same ones.
+    private static var last: (name: String, images: [CGImage])?
+
     /// The pictures, from far to near.
-    static func load(_ name: String) -> [CGImage] {
+    static func load(_ name: String, again: Bool = false) -> [CGImage] {
+        if let last, last.name == name, !again { return last.images }
+        let images = read(name)
+        last = (name, images)
+        return images
+    }
+
+    private static func read(_ name: String) -> [CGImage] {
         for place in [folder, builtIn] {
             guard let place else { continue }
             let found = pictures(in: place.appendingPathComponent(name)).compactMap { read($0) }

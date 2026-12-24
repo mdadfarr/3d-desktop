@@ -7,7 +7,7 @@ final class SceneView: NSView {
     let screen: ScreenSize
     /// Where the head really is. The drawn head follows it smoothly.
     var target = Head()
-    private(set) var head = Head()
+    private(set) var head: Head
     private(set) var cards: [Card] = []
     var onTick: (() -> Void)?
 
@@ -16,10 +16,13 @@ final class SceneView: NSView {
     private var link: CADisplayLink?
     private var lastTime = 0.0
     private var drawnHead: Head?
+    private var stillTime = 0.0
 
-    init(screen: ScreenSize, backdrop: Backdrop) {
+    init(screen: ScreenSize, backdrop: Backdrop, head: Head) {
         self.screen = screen
         self.backdrop = backdrop
+        self.head = head
+        target = head
         super.init(frame: CGRect(origin: .zero, size: screen.points))
         let root = CALayer()
         layer = root
@@ -36,6 +39,11 @@ final class SceneView: NSView {
         let link = displayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
     }
 
     /// Change what is behind the windows.
@@ -87,6 +95,14 @@ final class SceneView: NSView {
         CATransaction.setDisableActions(true)
         // What is behind the windows only changes when your head moves.
         if headMoved { backdrop.draw(head: head) }
+        // While you sit still, macOS keeps the wallpaper as one flat picture. Then it
+        // doesn't have to put all the layers together again when a window moves.
+        stillTime = headMoved ? 0 : stillTime + passed
+        let isFlat = stillTime > 0.5
+        if backdrop.layer.shouldRasterize != isFlat {
+            backdrop.layer.rasterizationScale = window?.backingScaleFactor ?? 2
+            backdrop.layer.shouldRasterize = isFlat
+        }
         for card in cards where card.parent == nil { card.step(passed) }
         for card in cards where card.parent != nil { card.step(passed) }
         for card in cards { card.draw(head: head, screen: screen) }
