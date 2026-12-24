@@ -8,6 +8,7 @@ final class SceneView: NSView {
     /// Where the head really is. The drawn head follows it smoothly.
     var target = Head()
     private(set) var head = Head()
+    private(set) var cards: [Card] = []
     var onTick: (() -> Void)?
 
     private let room: Room
@@ -33,6 +34,23 @@ final class SceneView: NSView {
         self.link = link
     }
 
+    func add(_ card: Card) {
+        cards.append(card)
+        layer?.addSublayer(card.layer)
+    }
+
+    func remove(_ card: Card) {
+        cards.removeAll { $0 === card }
+        card.layer.removeFromSuperlayer()
+    }
+
+    /// The nearest card at a point, measured from the top left corner of the screen.
+    func card(at point: CGPoint) -> Card? {
+        cards
+            .filter { $0.frameOnScreen(head: head, screen: screen).contains(point) }
+            .min { ($0.depth, $0.order) < ($1.depth, $1.order) }
+    }
+
     @objc private func tick(_ link: CADisplayLink) {
         let passed = min(0.05, max(0, link.timestamp - lastTime))
         lastTime = link.timestamp
@@ -47,6 +65,10 @@ final class SceneView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         room.draw(head: head)
+        for card in cards {
+            card.step(passed)
+            card.draw(head: head, screen: screen)
+        }
         CATransaction.commit()
     }
 }

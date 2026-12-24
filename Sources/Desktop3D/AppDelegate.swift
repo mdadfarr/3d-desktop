@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let screen = NSScreen.screens.first else { return }
 
         let scene = SceneView(screen: size(of: screen), wallpaper: wallpaper(of: screen))
+        FakeWindows.make(screen: scene.screen).forEach(scene.add)
         scene.onTick = { [weak self] in self?.followMouse() }
         let cover = CoverWindow(screen: screen, content: scene)
         cover.orderFrontRegardless()

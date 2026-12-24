@@ -1,0 +1,86 @@
+import AppKit
+
+/// One window in the 3D scene: a picture and 3 numbers (left/right, up/down, depth).
+@MainActor
+final class Card {
+    let id: CGWindowID
+    let layer = CALayer()
+    private(set) var size: CGSize // in points
+
+    /// Where the window really is, in cm from the middle of the screen.
+    private(set) var home = CGPoint.zero
+    /// How far the card is from home, in cm.
+    var offset = CGPoint.zero
+    /// How far behind the glass it is, in cm, and where it is going.
+    private(set) var depth = 0.0
+    var goalDepth = 0.0
+    /// 0 is the front window, 1 is the one under it, and so on.
+    var order = 0
+    private var returning = false
+
+    init(id: CGWindowID, frame: CGRect, screen: ScreenSize) {
+        self.id = id
+        size = frame.size
+        layer.shadowOpacity = 0.45
+        layer.shadowRadius = 22
+        layer.shadowOffset = CGSize(width: 0, height: -12)
+        move(to: frame, screen: screen)
+    }
+
+    /// `frame` is measured from the top left corner of the screen.
+    func move(to frame: CGRect, screen: ScreenSize) {
+        size = frame.size
+        home = CGPoint(
+            x: (frame.midX - screen.points.width / 2) / screen.pointsPerCm,
+            y: (frame.midY - screen.points.height / 2) / screen.pointsPerCm
+        )
+        layer.bounds = CGRect(origin: .zero, size: size)
+        layer.shadowPath = CGPath(roundedRect: layer.bounds, cornerWidth: 10, cornerHeight: 10, transform: nil)
+    }
+
+    /// Put it at a depth right away, without moving there slowly.
+    func place(depth: Double, offset: CGPoint = .zero) {
+        self.depth = depth
+        goalDepth = depth
+        self.offset = offset
+    }
+
+    func goHome() {
+        goalDepth = 0
+        returning = true
+    }
+
+    /// True when the card is exactly over the real window.
+    var isHome: Bool { depth == 0 && goalDepth == 0 && offset == .zero }
+
+    func step(_ passed: Double) {
+        let k = 1 - exp(-passed / 0.09)
+        depth += (goalDepth - depth) * k
+        if abs(goalDepth - depth) < 0.05 { depth = goalDepth }
+        guard returning else { return }
+        offset.x -= offset.x * k
+        offset.y -= offset.y * k
+        if abs(offset.x) + abs(offset.y) < 0.03 {
+            offset = .zero
+            returning = false
+        }
+    }
+
+    /// Where the card is drawn, measured from the top left corner of the screen.
+    func frameOnScreen(head: Head, screen: ScreenSize) -> CGRect {
+        let s = Projection.scale(depth: depth, head: head)
+        let middle = Projection.point(x: home.x + offset.x, y: home.y + offset.y, depth: depth, head: head, screen: screen)
+        let width = size.width * CGFloat(s)
+        let height = size.height * CGFloat(s)
+        return CGRect(x: middle.x - width / 2, y: middle.y - height / 2, width: width, height: height)
+    }
+
+    func draw(head: Head, screen: ScreenSize) {
+        let s = Projection.scale(depth: depth, head: head)
+        let frame = frameOnScreen(head: head, screen: screen)
+        layer.position = CGPoint(x: frame.midX, y: screen.points.height - frame.midY)
+        layer.transform = CATransform3DMakeScale(s, s, 1)
+        // Near cards cover far ones. At the same depth, use the real window order.
+        layer.zPosition = 10_000 - depth * 10 - Double(order) * 0.01
+    }
+}
