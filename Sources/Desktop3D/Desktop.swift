@@ -12,11 +12,16 @@ final class Desktop {
     private var waiting: Set<CGWindowID> = []
     private var remembered: [CGWindowID: (depth: Double, offset: CGPoint)] = [:]
     private(set) var windows: [WindowInfo] = []
+    private var above: [CGRect] = [] // menus and panels that are on top of the cover
+    /// The part of the screen without the menu bar and the Dock.
+    private let openArea: CGRect
+    var isShowing: () -> Bool = { true }
     private var front: CGWindowID?
     private var lastRefresh = 0.0
     private let mostWindows = 12
 
-    init(scene: SceneView, controls: Controls, pixelsPerPoint: CGFloat) {
+    init(scene: SceneView, controls: Controls, pixelsPerPoint: CGFloat, openArea: CGRect) {
+        self.openArea = openArea
         self.scene = scene
         self.controls = controls
         self.pixelsPerPoint = pixelsPerPoint
@@ -33,7 +38,9 @@ final class Desktop {
 
     private func refresh() {
         let first = scene.cards.isEmpty
-        windows = Array(WindowList.normal(in: WindowList.all(), screen: scene.screen.points).prefix(mostWindows))
+        let all = WindowList.all()
+        findAbove(all)
+        windows = Array(WindowList.normal(in: all, screen: scene.screen.points).prefix(mostWindows))
 
         for card in scene.cards where !windows.contains(where: { $0.id == card.id }) {
             forget(card)
@@ -54,6 +61,27 @@ final class Desktop {
             front = now
             if !first, let card = scene.cards.first(where: { $0.id == now }) { controls.bringForward(card) }
         }
+    }
+
+    private func findAbove(_ all: [WindowInfo]) {
+        let screenArea = scene.screen.points.width * scene.screen.points.height
+        above = all.filter {
+            // Some system windows are invisible and as big as the screen. Skip those.
+            $0.level > NSWindow.Level.floating.rawValue
+                && $0.owner != "Dock" && $0.owner != "Window Server"
+                && $0.frame.width * $0.frame.height < screenArea * 0.6
+        }.map(\.frame)
+    }
+
+    /// True when the cover is what you see at this point.
+    func covers(_ point: CGPoint, fresh: Bool) -> Bool {
+        guard isShowing(), openArea.contains(point) else { return false }
+        if fresh { refresh() }
+        return !above.contains { $0.contains(point) }
+    }
+
+    func realWindow(at point: CGPoint) -> CGWindowID? {
+        windows.first { $0.frame.contains(point) }?.id
     }
 
     private func frameChanged(_ card: Card, _ info: WindowInfo) -> Bool {

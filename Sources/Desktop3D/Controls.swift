@@ -2,7 +2,7 @@ import AppKit
 import QuartzCore
 
 /// Turns scrolls, drags and clicks into new numbers for a card.
-/// Every function returns true when it used the event.
+/// Every function returns true to keep the event, or false to let the real app have it.
 @MainActor
 final class Controls {
     private let scene: SceneView
@@ -11,6 +11,11 @@ final class Controls {
     private var dragging: Card?
     private var lastPoint = CGPoint.zero
     private var travelled = 0.0
+    private var kept = false
+    /// The real window that a click at this point would reach.
+    var realWindow: ((CGPoint) -> CGWindowID?)?
+    /// Called when a card's real window must come to the front.
+    var onRaise: ((Card) -> Void)?
 
     init(scene: SceneView) {
         self.scene = scene
@@ -23,26 +28,44 @@ final class Controls {
         let continues = scrolling != nil && now - lastScroll < 0.3
         guard option || (momentum && continues) else {
             scrolling = nil
-            return false
+            return !passes(point)
         }
         if !continues { scrolling = scene.card(at: point) }
         lastScroll = now
         guard let card = scrolling else { return true }
         let before = card.goalDepth
         card.push(amount)
-        if before > 0 && card.goalDepth == 0 { bringForward(card) }
+        if before > 0 && card.goalDepth == 0 {
+            bringForward(card)
+            onRaise?(card)
+        }
         return true
+    }
+
+    /// True when the card you see is exactly over the real window that would get the click.
+    func passes(_ point: CGPoint) -> Bool {
+        guard let card = scene.card(at: point), card.isHome else { return false }
+        return realWindow?(point) == card.id
+    }
+
+    /// The click is for something above the cover, such as a menu or the Dock.
+    func letGo() -> Bool {
+        kept = false
+        dragging = nil
+        return false
     }
 
     func mouseDown(at point: CGPoint) -> Bool {
+        if passes(point) { return letGo() }
+        kept = true
         dragging = scene.card(at: point)
         lastPoint = point
         travelled = 0
-        return true
+        return kept
     }
 
     func mouseDragged(to point: CGPoint) -> Bool {
-        guard let card = dragging else { return true }
+        guard let card = dragging else { return kept }
         let delta = CGSize(width: point.x - lastPoint.x, height: point.y - lastPoint.y)
         lastPoint = point
         travelled += abs(delta.width) + abs(delta.height)
@@ -51,9 +74,12 @@ final class Controls {
     }
 
     func mouseUp() -> Bool {
-        if let card = dragging, travelled <= 4 { bringForward(card) }
+        if let card = dragging, travelled <= 4 {
+            bringForward(card)
+            onRaise?(card)
+        }
         dragging = nil
-        return true
+        return kept
     }
 
     /// Bring a card to the glass. Cards that it would cover step back,

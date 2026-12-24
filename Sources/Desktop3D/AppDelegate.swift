@@ -8,23 +8,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let tracker = HeadTracker()
     private var filter = HeadFilter()
     private var desktop: Desktop?
+    private var tap: EventTap?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         QuitKey.install()
         guard let screen = NSScreen.screens.first else { return }
-        guard Permissions.canRecordScreen() else { exit(1) }
+        guard Permissions.canRecordScreen(), Permissions.canControlWindows() else { exit(1) }
+        Watchdog.start()
 
         let scene = SceneView(screen: size(of: screen), wallpaper: wallpaper(of: screen))
         let controls = Controls(scene: scene)
-        scene.controls = controls
-        let desktop = Desktop(scene: scene, controls: controls, pixelsPerPoint: screen.backingScaleFactor)
+        let desktop = Desktop(scene: scene, controls: controls, pixelsPerPoint: screen.backingScaleFactor, openArea: openArea(of: screen))
+        controls.realWindow = { [weak desktop] in desktop?.realWindow(at: $0) }
+        controls.onRaise = { WindowRaiser.raise(pid: $0.pid, frame: $0.realFrame) }
         scene.onTick = { [weak desktop] in desktop?.tick() }
         self.desktop = desktop
         let cover = CoverWindow(screen: screen, content: scene)
+        cover.ignoresMouseEvents = true // clicks go through to the real apps
         cover.orderFrontRegardless()
+        desktop.isShowing = { [weak cover] in cover?.isVisible == true && cover?.isOnActiveSpace == true }
         scene.start()
         self.cover = cover
         self.scene = scene
+
+        let tap = EventTap(controls: controls, desktop: desktop)
+        guard tap.start() else {
+            print("Could not catch clicks. Check the Accessibility permission.")
+            exit(1)
+        }
+        self.tap = tap
 
         tracker.onSighting = { [weak self] in self?.moveHead($0) }
         tracker.start { print($0) }
@@ -40,6 +52,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let millimetres = CGDisplayScreenSize(CGMainDisplayID())
         let width = millimetres.width > 0 ? millimetres.width / 10 : 29
         return ScreenSize(points: screen.frame.size, widthCm: width)
+    }
+
+    /// macOS measures this from the bottom. We measure from the top.
+    private func openArea(of screen: NSScreen) -> CGRect {
+        let open = screen.visibleFrame
+        return CGRect(x: open.minX, y: screen.frame.height - open.maxY, width: open.width, height: open.height)
     }
 
     private func wallpaper(of screen: NSScreen) -> NSImage? {

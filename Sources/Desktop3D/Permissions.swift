@@ -10,6 +10,15 @@ enum Permissions {
         return false
     }
 
+    /// Accessibility lets us catch clicks and scrolls, and bring windows to the front.
+    @MainActor
+    static func canControlWindows() -> Bool {
+        let ask = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        if AXIsProcessTrustedWithOptions(ask) { return true }
+        explain("Accessibility", why: "3D Desktop needs it to catch clicks and scrolls on your windows.")
+        return false
+    }
+
     @MainActor
     static func explain(_ name: String, why: String) {
         let alert = NSAlert()
