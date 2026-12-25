@@ -29,6 +29,14 @@ enum WindowList {
         }
     }
 
+    /// The window that a click at this point would really reach. Just outside its edge, a
+    /// window can still get the click, so that you can change its size.
+    @MainActor
+    static func clickTarget(at point: CGPoint, screen: ScreenSize) -> CGWindowID? {
+        let place = NSPoint(x: point.x, y: screen.points.height - point.y)
+        return CGWindowID(exactly: NSWindow.windowNumber(at: place, belowWindowWithWindowNumber: 0))
+    }
+
     /// Normal app windows on this screen. Skips our own windows and tiny helper windows.
     static func normal(in all: [WindowInfo], screen: CGSize) -> [WindowInfo] {
         let area = CGRect(origin: .zero, size: screen)

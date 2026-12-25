@@ -155,7 +155,7 @@ final class Desktop {
             if let card = existing(info.id) {
                 // We just asked for this window to be at the front. Give macOS a moment.
                 card.order = card.wantsRaise || now - card.raisedAt < 0.4 ? -1 : order
-                if card.realFrame != info.frame { card.move(to: info.frame, screen: scene.screen) }
+                if card.realFrame != info.frame && !card.knowsBetter { card.move(to: info.frame, screen: scene.screen) }
             } else {
                 add(info, order: order, isBehind: first && order > 0 && parent(of: order) == nil)
             }
@@ -169,7 +169,7 @@ final class Desktop {
             if inFront.contains(main.id) && !expected.contains(main.id) && !card.isOnGlass {
                 // macOS put this window in front, for example after Command + Tab.
                 // You already see the real one, so its card goes there at once.
-                card.place(depth: 0)
+                card.jump(depth: 0)
                 controls.bringForward(card)
             } else if main.id != front, !first,
                       NSWorkspace.shared.frontmostApplication?.processIdentifier == main.pid {
@@ -286,10 +286,10 @@ final class Desktop {
         card.pid = info.pid
         card.order = order
         if let old = memory[info.id] {
-            card.place(depth: old.depth, offset: old.offset, byHand: old.isByHand)
+            card.jump(depth: old.depth, offset: old.offset, byHand: old.isByHand)
             if let picture = old.picture { card.show(picture, isOld: true) }
         } else if isBehind {
-            card.place(depth: 1) // `Layout` gives it a real place
+            card.jump(depth: 1) // `Layout` gives it a real place
         }
         scene.add(card)
     }
@@ -312,7 +312,7 @@ final class Desktop {
     /// window, so stop copying it. That also removes the macOS recording icon from it.
     private func updateStreams(_ now: Double) {
         var missing: [CGWindowID] = []
-        for card in scene.cards {
+        for card in scene.cards where !card.isResizing {
             if live.contains(card.id) && card.goalDepth == 0 {
                 guard streams[card.id] != nil else { continue }
                 let since = liveSince[card.id] ?? now
@@ -342,6 +342,7 @@ final class Desktop {
             // Ignore a picture that arrives after we stopped copying.
             guard let self, let card, self.streams[card.id] != nil else { return }
             SpeedMeter.shared.picture()
+            if card.isResizing { return } // the old picture stretches along until you let go
             card.show(picture)
         }
         stream.onStop = { [weak self, weak card, weak stream] in
@@ -354,6 +355,14 @@ final class Desktop {
         }
         streams[card.id] = stream
         stream.start()
+    }
+
+    /// The window has a new size, so start a new copy when its app is ready.
+    func copyAgain(_ card: Card) {
+        streams.removeValue(forKey: card.id)?.stop()
+        known[card.id] = nil
+        noRetryBefore[card.id] = CACurrentMediaTime() + 0.35
+        stir()
     }
 
     /// Ask macOS for the windows that we need to copy.

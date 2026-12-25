@@ -15,6 +15,7 @@ struct WindowNumbers {
     var turn = SIMD4<Float>()
     var look = SIMD4<Float>()
     var shadow = SIMD4<Float>()
+    var box = SIMD4<Float>()
 }
 
 /// Draws the whole scene in one go on the graphics chip. There is one for the whole app.

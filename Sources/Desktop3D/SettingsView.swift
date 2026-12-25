@@ -99,7 +99,7 @@ struct SettingsView: View {
         guard settings.isOpen else { return }
         for name in wallpapers where previews[name] == nil {
             let files = WallpaperLibrary.files(of: name)
-            previews[name] = await Task.detached { WallpaperLibrary.preview(of: files) }.value
+            previews[name] = await Task.detached(priority: .utility) { WallpaperLibrary.preview(of: files) }.value
         }
     }
 }

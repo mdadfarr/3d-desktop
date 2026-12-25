@@ -23,8 +23,9 @@ After you turn one on, quit the terminal and run the command again. Everything s
 | Do this | To |
 |---|---|
 | Move your head | Look around |
-| Point at a far window | It comes a little closer |
-| Option + scroll on a window | Push it back or pull it closer |
+| Point at a far window | It lights up |
+| Option + scroll on a window | Push it back or pull it closer, away from your eyes |
+| Drag the edge of a window | Change its size, also when it is far away |
 | Drag a far window | Move it |
 | Click a far window | Bring it to the front |
 | Control + Option + Q | Quit |

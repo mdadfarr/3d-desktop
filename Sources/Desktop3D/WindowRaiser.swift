@@ -12,15 +12,19 @@ enum WindowRaiser {
 
     private static func raiseNow(pid: pid_t, frame: CGRect) {
         let app = AXUIElementCreateApplication(pid)
-        var value: CFTypeRef?
-        AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
-        let windows = value as? [AXUIElement] ?? []
-        if let window = windows.first(where: { matches($0, frame) }) {
+        if let window = find(pid: pid, frame: frame) {
             AXUIElementPerformAction(window, kAXRaiseAction as CFString)
             AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
         }
         AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         NSRunningApplication(processIdentifier: pid)?.activate()
+    }
+
+    static func find(pid: pid_t, frame: CGRect) -> AXUIElement? {
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXWindowsAttribute as CFString, &value)
+        let windows = value as? [AXUIElement] ?? []
+        return windows.first { matches($0, frame) }
     }
 
     /// macOS gives no shared id here, so compare the position and size.

@@ -47,6 +47,8 @@ final class Place {
             openArea: openArea
         )
         controls.realWindow = { [weak desktop] in desktop?.realWindow(at: $0) }
+        controls.ceiling = openArea.minY
+        controls.onResized = { [weak desktop] in desktop?.copyAgain($0) }
         controls.onRaise = { WindowRaiser.raise(pid: $0.pid, frame: $0.realFrame) }
         scene.onTick = { [weak desktop] in desktop?.tick() }
         cover.ignoresMouseEvents = true // clicks go through to the real apps

@@ -17,6 +17,7 @@ struct Window {
     float4 turn;   // cos and sin of the turn, half the width, half the height
     float4 look;   // 1 when you see it, how dark, how bright the edge is, how dark its shadow is
     float4 shadow; // x, y, depth, how soft
+    float4 box;    // left, top, right, bottom: it is nowhere else on the screen
 };
 struct Corner { float4 position [[position]]; };
 
@@ -52,6 +53,7 @@ fragment half4 sceneFragment(Corner corner [[stage_in]],
 
     for (uint i = 0; i < scene.count.x; i++) {
         constant Window &window = windows[i];
+        if (glass.x < window.box.x || glass.y < window.box.y || glass.x > window.box.z || glass.y > window.box.w) { continue; }
         if (window.look.x > 0.0) {
             float3 spot = hit(glass, eye, window.place.xyz, window.turn.xy);
             float2 from = abs(spot.xy) - window.turn.zw;
@@ -64,7 +66,9 @@ fragment half4 sceneFragment(Corner corner [[stage_in]],
                 half4 paint = pictures[i].sample(soft, spot.xy / window.turn.zw * 0.5 + 0.5);
                 half3 dark = half3(0.03, 0.04, 0.08) * paint.a;
                 half3 seen = mix(paint.rgb, dark, half(window.look.y));
-                seen += half(saturate(1.5 - abs(edge + width) / width) * window.look.z) * (half3(1.0) - seen);
+                // The edge is a thin line. It gets thick and bright when you can grab it.
+                float line = 1.0 + 1.5 * saturate(window.look.z * 2.0 - 1.0);
+                seen += half(saturate(line + 0.5 - abs(edge + line * width) / width) * window.look.z) * (half3(1.0) - seen);
                 color += half(left * light * inside) * seen;
                 left *= 1.0 - inside * float(paint.a);
                 if (left < 0.004) { return half4(color, 1.0); }

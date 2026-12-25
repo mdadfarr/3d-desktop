@@ -25,6 +25,11 @@ struct ScreenSize {
 
     var halfWidth: Double { points.width / 2 / pointsPerCm }
     var halfHeight: Double { points.height / 2 / pointsPerCm }
+
+    /// A point of the screen, in cm from the middle.
+    func cm(_ point: CGPoint) -> (x: Double, y: Double) {
+        (Double(point.x) / pointsPerCm - halfWidth, Double(point.y) / pointsPerCm - halfHeight)
+    }
 }
 
 /// The whole 3D effect. Draw a line from your eye to something behind the

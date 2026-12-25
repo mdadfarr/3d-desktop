@@ -70,9 +70,9 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let picture = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        // When you have been still for 10 seconds, check only every second picture.
+        // When you have been still for 2 seconds, check only every second picture.
         frame += 1
-        if stillFrames > 300 && frame % 2 != 0 { return }
+        if stillFrames > 60 && frame % 2 != 0 { return }
         let began = CACurrentMediaTime()
         let size = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
