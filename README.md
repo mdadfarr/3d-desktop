@@ -30,9 +30,9 @@ After you turn one on, quit the terminal and run the command again. Everything s
 | Click a far window | Bring it to the front. The old front window goes back to its own place |
 | Control + Option + Q | Quit |
 
-Click the **gear at the top right of the screen** to open the settings:
+Click the **round button with the gear** to open the settings. It starts at the top right of the screen, and you can drag it anywhere:
 
-- **The switch at the top** turns the 3D view on and off. When you turn it on, you see the opening again
+- **The switch at the top** turns the 3D view on and off. When it is off, the camera is off too. When you turn it on, you see the opening again
 - **Wallpaper:** choose a 3D wallpaper, or add your own
 - **Head Movement:** how much you see when you lean
 - **Window Depth:** how far apart the windows are

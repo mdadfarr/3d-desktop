@@ -258,6 +258,7 @@ final class Desktop {
 
     private func findAbove(_ all: [WindowInfo]) {
         let dockLevel = Int(CGWindowLevelForKey(.dockWindow))
+        let me = ProcessInfo.processInfo.processIdentifier
         let screenArea = scene.screen.points.width * scene.screen.points.height
         above = all.filter {
             // Some system windows are invisible and as big as the screen. Skip those.
@@ -265,7 +266,10 @@ final class Desktop {
                 // The menus of the Dock are above it. For the Dock itself we ask `Dock`.
                 && ($0.owner != "Dock" || $0.level > dockLevel) && $0.owner != "Window Server"
                 && $0.frame.width * $0.frame.height < screenArea * 0.6
-        }.map(\.frame)
+        }.map {
+            // Our own settings have an empty edge around the glass. You can click through that.
+            $0.pid == me ? $0.frame.insetBy(dx: SettingsPanel.edge, dy: SettingsPanel.edge) : $0.frame
+        }
     }
 
     /// True when the cover is what you see at this point.

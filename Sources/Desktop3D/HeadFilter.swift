@@ -116,6 +116,12 @@ struct HeadFilter {
         shownBefore = shown
     }
 
+    /// Forget everything about where you were.
+    mutating func restart() {
+        shown = Head()
+        recentre()
+    }
+
     mutating func next(_ seen: Sighting, time: Double) -> Head {
         let passed = time - lastTime
         lastTime = time

@@ -71,8 +71,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$boost.sink { [weak self] in self?.filter.boost = $0 }.store(in: &watching)
         settings.$spacing.sink { Layout.spacing = $0 }.store(in: &watching)
         settings.$wallpaper.sink { [weak self] in self?.loadWall($0, for: screen) }.store(in: &watching)
-        settings.$paused.dropFirst().sink { [weak self] in self?.places?.pause($0) }.store(in: &watching)
+        settings.$paused.dropFirst().sink { [weak self] in self?.pause($0) }.store(in: &watching)
         panel = SettingsPanel(settings: settings, screen: screen)
+    }
+
+    /// Off means really off: no scene, and no camera.
+    private func pause(_ paused: Bool) {
+        tracker.turn(on: !paused)
+        head = Head()
+        filter.restart()
+        places?.pause(paused)
     }
 
     private func moveHead(_ seen: Sighting?, time: Double) {

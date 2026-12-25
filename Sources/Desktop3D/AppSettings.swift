@@ -12,6 +12,8 @@ final class AppSettings: ObservableObject {
     @Published var spacing: Double { didSet { save(spacing, as: "spacing") } }
     /// The name of the wallpaper.
     @Published var wallpaper: String { didSet { save(wallpaper, as: "wallpaper") } }
+    /// Where the settings button is. 0...1, from the left and from the bottom of the screen.
+    var gear: CGPoint { didSet { save([Double(gear.x), Double(gear.y)], as: "gear") } }
     @Published var paused = false
     /// True while you see the settings.
     @Published var isOpen = false
@@ -25,6 +27,8 @@ final class AppSettings: ObservableObject {
         stillness = saved.object(forKey: "stillness") as? Double ?? 6
         boost = saved.object(forKey: "boost") as? Double ?? 2
         spacing = saved.object(forKey: "spacing") as? Double ?? 1
+        let place = saved.array(forKey: "gear") as? [Double] ?? []
+        gear = place.count == 2 ? CGPoint(x: place[0], y: place[1]) : CGPoint(x: 1, y: 1) // top right
         wallpaper = saved.string(forKey: "wallpaper") ?? WallpaperLibrary.standard
     }
 

@@ -39,7 +39,7 @@ struct SettingsView: View {
     }
 
     private var status: String {
-        if settings.paused { return "Off" }
+        if settings.paused { return "Off · camera off" }
         return settings.speed.isEmpty ? "On" : "On · \(settings.speed)"
     }
 
@@ -199,7 +199,7 @@ struct GearButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help("3D Desktop settings")
+        .help("Click for the settings, drag to move")
         .padding(SettingsPanel.edge)
     }
 }

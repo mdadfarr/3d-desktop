@@ -17,6 +17,9 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     var onSighting: ((Sighting?, Double) -> Void)?
 
     private let session = AVCaptureSession()
+    /// Starting and stopping can take a second, so that must not happen on the queue that reads the pictures.
+    private let control = DispatchQueue(label: "camera switch", qos: .userInitiated)
+    private var isOn = true // only used on the control queue
     private let queue = DispatchQueue(label: "camera", qos: .userInteractive)
     private let findFaces = VNDetectFaceRectanglesRequest()
     private let findEyes = VNDetectFaceLandmarksRequest()
@@ -34,10 +37,26 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
 
     func start(failed: @escaping (String) -> Void) {
         AVCaptureDevice.requestAccess(for: .video) { allowed in
-            self.queue.async {
+            self.control.async {
                 let problem = allowed ? self.openCamera() : "Camera access is off. Turn it on for your terminal in System Settings > Privacy & Security > Camera."
                 if let problem { DispatchQueue.main.async { failed(problem) } }
             }
+        }
+    }
+
+    /// Turn the camera off when nobody needs it. The green light next to it then also goes off.
+    func turn(on: Bool) {
+        control.async {
+            self.isOn = on
+            guard !self.session.inputs.isEmpty else { return } // it isn't open yet
+            if on { self.session.startRunning() } else { self.session.stopRunning() }
+        }
+        // You may sit somewhere else when it comes back, so start looking from zero.
+        queue.async {
+            self.box = nil
+            self.shape = nil
+            self.steadyGap = nil
+            self.stillFrames = 0
         }
     }
 
@@ -64,7 +83,7 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             connection.isVideoMirrored = false
         }
         session.commitConfiguration()
-        session.startRunning()
+        if isOn { session.startRunning() }
         return nil
     }
 
