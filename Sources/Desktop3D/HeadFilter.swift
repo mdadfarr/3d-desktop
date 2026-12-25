@@ -72,7 +72,7 @@ struct StillHead {
         let result = Sighting(
             x: now.x + gapX,
             y: now.y + gapY,
-            eyeGap: before.eyeGap + (now.eyeGap - before.eyeGap) * (1 - exp(-min(passed, 0.1) / 0.35))
+            eyeGap: before.eyeGap + (now.eyeGap - before.eyeGap) * (1 - exp(-min(passed, 0.1) / 0.2))
         )
         shown = result
 
@@ -96,7 +96,7 @@ struct HeadFilter {
     var stillness = 0.6
     private var x = OneEuro()
     private var y = OneEuro()
-    private var gap = OneEuro(calm: 0.15, speedUp: 0.004)
+    private var gap = OneEuro(calm: 0.25, speedUp: 0.006)
     private var still = StillHead()
     private var firstLooks: [Sighting] = []
     private var middle: Sighting?
@@ -114,7 +114,7 @@ struct HeadFilter {
         if passed > 0.5 { // you were away, so don't glide from the old place
             x = OneEuro()
             y = OneEuro()
-            gap = OneEuro(calm: 0.15, speedUp: 0.004)
+            gap = OneEuro(calm: 0.25, speedUp: 0.006)
             still = StillHead()
         }
         let calm = Sighting(

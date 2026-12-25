@@ -1,0 +1,128 @@
+import Foundation
+
+/// Measures how fast everything is. Once a second it writes one line to `.build/speed.txt`.
+/// It writes only these numbers, nothing about your windows.
+final class SpeedMeter: @unchecked Sendable {
+    static let shared = SpeedMeter()
+
+    private struct Numbers {
+        var movingTime = 0.0, drawn = 0, longestGap = 0.0
+        var work = 0.0, longestWork = 0.0, ticks = 0
+        var chip = 0.0, chipCount = 0
+        var look = 0.0, looks = 0
+        var pictures = 0
+    }
+
+    private let lock = NSLock()
+    private var numbers = Numbers()
+    private var wasWanted = false
+    private var lines: [String] = []
+    private var lastProcessor = 0.0
+    private var lastReport = Date()
+    private var sharp = 1.0
+
+    var sharpness: Double {
+        get { change { _ in sharp } }
+        set { change { _ in sharp = newValue } }
+    }
+
+    /// Called at every screen refresh. `wanted` means that there was something new to draw.
+    func tick(gap: Double, wanted: Bool, isDrawn: Bool, work: Double) {
+        change { numbers in
+            if wanted && wasWanted && gap < 1 {
+                numbers.movingTime += gap
+                numbers.longestGap = max(numbers.longestGap, gap)
+                if isDrawn { numbers.drawn += 1 }
+            }
+            wasWanted = wanted
+            numbers.ticks += 1
+            numbers.work += work
+            numbers.longestWork = max(numbers.longestWork, work)
+        }
+    }
+
+    func chip(_ time: Double) {
+        change { $0.chip += time; $0.chipCount += 1 }
+    }
+
+    func look(_ time: Double) {
+        change { $0.look += time; $0.looks += 1 }
+    }
+
+    func picture() {
+        change { $0.pictures += 1 }
+    }
+
+    /// Call this once a second. Returns a short text for the settings.
+    func report() -> String {
+        let now = change { numbers in
+            defer { numbers = Numbers() }
+            return numbers
+        }
+        let date = Date()
+        let seconds = max(date.timeIntervalSince(lastReport), 0.1)
+        lastReport = date
+        let processor = SpeedMeter.processorTime()
+        let load = (processor - lastProcessor) / seconds * 100
+        lastProcessor = processor
+
+        let speed = now.movingTime > 0.1 ? "\(Int((Double(now.drawn) / now.movingTime).rounded())) fps" : "resting"
+        let work = now.work / Double(max(now.ticks, 1))
+        let chip = now.chip / Double(max(now.chipCount, 1))
+        let look = now.look / Double(max(now.looks, 1))
+        var parts: [String] = [date.formatted(date: .omitted, time: .standard), speed]
+        parts.append("longest gap " + milliseconds(now.longestGap))
+        parts.append("app " + milliseconds(work) + ", worst " + milliseconds(now.longestWork))
+        parts.append("chip " + milliseconds(chip) + " x \(now.chipCount)")
+        parts.append("sharpness \(Int(sharpness * 100))%")
+        parts.append("camera " + milliseconds(look) + " x \(now.looks)")
+        parts.append("window pictures \(now.pictures)")
+        parts.append("processor \(Int(load))%")
+        parts.append("memory \(SpeedMeter.memory()) MB")
+        parts.append("heat \(ProcessInfo.processInfo.thermalState.rawValue)")
+        let line = parts.joined(separator: " | ")
+        lines.append(line)
+        if lines.count > 600 { lines.removeFirst() }
+        save()
+        return speed
+    }
+
+    private func save() {
+        guard FileManager.default.fileExists(atPath: ".build") else { return }
+        let text = lines.joined(separator: "\n") + "\n"
+        DispatchQueue.global(qos: .utility).async {
+            try? text.write(toFile: ".build/speed.txt", atomically: false, encoding: .utf8)
+        }
+    }
+
+    private func milliseconds(_ time: Double) -> String {
+        String(format: "%.1f ms", time * 1000)
+    }
+
+    /// How many seconds the processor has worked for this app.
+    private static func processorTime() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        let user = Double(usage.ru_utime.tv_sec) + Double(usage.ru_utime.tv_usec) / 1_000_000
+        let system = Double(usage.ru_stime.tv_sec) + Double(usage.ru_stime.tv_usec) / 1_000_000
+        return user + system
+    }
+
+    private static func memory() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { numbers in
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), numbers, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? Int(info.phys_footprint / 1_000_000) : 0
+    }
+
+    @discardableResult
+    private func change<T>(_ update: (inout Numbers) -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return update(&numbers)
+    }
+}

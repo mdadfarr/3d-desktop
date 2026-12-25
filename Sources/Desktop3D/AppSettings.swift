@@ -8,9 +8,15 @@ final class AppSettings: ObservableObject {
     @Published var stillness: Double { didSet { save(stillness, as: "stillness") } }
     /// How much your movement is multiplied. 1 is real life.
     @Published var boost: Double { didSet { save(boost, as: "boost") } }
+    /// How far apart the windows are. 1 is normal.
+    @Published var spacing: Double { didSet { save(spacing, as: "spacing") } }
     /// The name of the wallpaper.
     @Published var wallpaper: String { didSet { save(wallpaper, as: "wallpaper") } }
     @Published var paused = false
+    /// True while you see the settings.
+    @Published var isOpen = false
+    /// How smooth it is now, such as "60 fps".
+    @Published var speed = ""
     /// Called when you press "Use This as the Middle".
     var recentre: () -> Void = {}
 
@@ -18,6 +24,7 @@ final class AppSettings: ObservableObject {
         let saved = UserDefaults.standard
         stillness = saved.object(forKey: "stillness") as? Double ?? 6
         boost = saved.object(forKey: "boost") as? Double ?? 2
+        spacing = saved.object(forKey: "spacing") as? Double ?? 1
         wallpaper = saved.string(forKey: "wallpaper") ?? WallpaperLibrary.standard
     }
 

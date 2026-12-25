@@ -1,4 +1,5 @@
 import AVFoundation
+import QuartzCore
 import Vision
 
 /// What the camera saw: how far you are from the middle of the picture, in cm,
@@ -16,9 +17,14 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     var onSighting: ((Sighting?, Double) -> Void)?
 
     private let session = AVCaptureSession()
-    private let queue = DispatchQueue(label: "camera")
-    private let request = VNDetectFaceLandmarksRequest()
-    private var lastFace: CGPoint?
+    private let queue = DispatchQueue(label: "camera", qos: .userInteractive)
+    private let findFaces = VNDetectFaceRectanglesRequest()
+    private let findEyes = VNDetectFaceLandmarksRequest()
+    /// Where your face is in the picture. 0...1, measured from the bottom left corner.
+    private var box: CGRect?
+    /// Where the eyes are in that box, and how far apart, as a part of its size.
+    private var shape: (eyes: CGPoint, gap: Double)?
+    private var lastSearch = 0.0
     private var lastEyes = CGPoint.zero
     private var stillFrames = 0
     private var steadyGap: Double?
@@ -67,11 +73,16 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         // When you have been still for 10 seconds, check only every second picture.
         frame += 1
         if stillFrames > 300 && frame % 2 != 0 { return }
-        try? VNImageRequestHandler(cvPixelBuffer: picture, options: [:]).perform([request])
+        let began = CACurrentMediaTime()
         let size = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-        let sighting = pickFace(request.results ?? []).flatMap { look(at: $0, size: size, time: time) }
-        if sighting == nil { steadyGap = nil }
+        let sighting = look(with: VNImageRequestHandler(cvPixelBuffer: picture, options: [:]), size: size, time: time)
+        if sighting == nil {
+            box = nil
+            shape = nil
+            steadyGap = nil
+        }
+        SpeedMeter.shared.look(CACurrentMediaTime() - began)
         if let sighting {
             let moved = hypot(sighting.x - lastEyes.x, sighting.y - lastEyes.y)
             stillFrames = moved < 0.4 ? stillFrames + 1 : 0
@@ -80,29 +91,29 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         DispatchQueue.main.async { self.onSighting?(sighting, time) }
     }
 
-    /// Stay with the same person. If nobody was there before, take the closest face.
-    private func pickFace(_ faces: [VNFaceObservation]) -> VNFaceObservation? {
-        let face: VNFaceObservation?
-        if let last = lastFace {
-            face = faces.min { distance($0, last) < distance($1, last) }
-        } else {
-            face = faces.max { $0.boundingBox.width < $1.boundingBox.width }
+    /// Searching the whole picture is slow. So do that once a second, and in between only
+    /// look at the place where your face was.
+    private func look(with camera: VNImageRequestHandler, size: CGSize, time: Double) -> Sighting? {
+        if box == nil || time - lastSearch > 1 {
+            lastSearch = time
+            try? camera.perform([findFaces])
+            guard let face = pickFace(findFaces.results ?? []) else { return nil }
+            // Correct the place slowly, so the view doesn't jump.
+            box = box.map { mix($0, face.boundingBox, 0.25) } ?? face.boundingBox
+            shape = nil
         }
-        lastFace = face.map { CGPoint(x: $0.boundingBox.midX, y: $0.boundingBox.midY) }
-        return face
-    }
+        guard let box else { return nil }
+        findEyes.inputFaceObservations = [VNFaceObservation(boundingBox: box)]
+        try? camera.perform([findEyes])
 
-    private func distance(_ face: VNFaceObservation, _ point: CGPoint) -> Double {
-        hypot(face.boundingBox.midX - point.x, face.boundingBox.midY - point.y)
-    }
-
-    private func look(at face: VNFaceObservation, size: CGSize, time: Double) -> Sighting? {
         // Use the outline of the eyes, not the pupils. Pupils move when you only look around.
-        guard let marks = face.landmarks, let leftEye = marks.leftEye, let rightEye = marks.rightEye else { return nil }
+        guard let marks = findEyes.results?.first?.landmarks,
+              let leftEye = marks.leftEye, let rightEye = marks.rightEye else { return nil }
         let a = middle(leftEye.pointsInImage(imageSize: size))
         let b = middle(rightEye.pointsInImage(imageSize: size))
         let gap = Double(hypot(a.x - b.x, a.y - b.y))
         guard gap > 8 else { return nil }
+        follow(CGPoint(x: (a.x + b.x) / 2 / size.width, y: (a.y + b.y) / 2 / size.height), gap: gap / Double(size.width))
 
         // Your eyes are 6.3 cm apart, so the gap tells us how many cm one pixel is.
         // The gap shakes, and gets smaller when you turn your head, so change it slowly.
@@ -119,6 +130,36 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             // Vision measures y from the bottom. We measure from the top.
             y: -up * cmPerPixel,
             eyeGap: gap
+        )
+    }
+
+    /// Move the box along with the eyes, for the next picture.
+    private func follow(_ eyes: CGPoint, gap: Double) {
+        guard let old = box else { return }
+        guard let shape else {
+            self.shape = (CGPoint(x: (eyes.x - old.minX) / old.width, y: (eyes.y - old.minY) / old.height), gap / Double(old.width))
+            return
+        }
+        // When you come closer, your face gets bigger.
+        let growth = 1 + (min(max(gap / (shape.gap * Double(old.width)), 0.9), 1.1) - 1) * 0.3
+        let width = old.width * CGFloat(growth), height = old.height * CGFloat(growth)
+        box = CGRect(x: eyes.x - shape.eyes.x * width, y: eyes.y - shape.eyes.y * height, width: width, height: height)
+    }
+
+    /// Stay with the same person. If nobody was there before, take the closest face.
+    private func pickFace(_ faces: [VNFaceObservation]) -> VNFaceObservation? {
+        guard let box else { return faces.max { $0.boundingBox.width < $1.boundingBox.width } }
+        return faces.min { distance($0, box) < distance($1, box) }
+    }
+
+    private func distance(_ face: VNFaceObservation, _ box: CGRect) -> CGFloat {
+        hypot(face.boundingBox.midX - box.midX, face.boundingBox.midY - box.midY)
+    }
+
+    private func mix(_ a: CGRect, _ b: CGRect, _ part: CGFloat) -> CGRect {
+        CGRect(
+            x: a.minX + (b.minX - a.minX) * part, y: a.minY + (b.minY - a.minY) * part,
+            width: a.width + (b.width - a.width) * part, height: a.height + (b.height - a.height) * part
         )
     }
 

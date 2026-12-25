@@ -82,23 +82,14 @@ final class Controls {
         return kept
     }
 
-    /// Bring a card to the glass. Cards that it would cover step back,
-    /// but not cards of the same app, because one may be a dialog of the other.
+    /// Bring a card to the glass. `Layout` then moves the windows that it would cover.
     func bringForward(_ chosen: Card) {
-        let card = chosen.root
-        card.goHome()
-        for other in scene.cards where other.pid != card.pid && other.goalDepth < 8 && overlaps(card, other) {
-            other.goalDepth = 25
-        }
+        chosen.root.goHome()
     }
 
     /// Ask for the real window to come to the front. `Desktop` does it when nobody can see it happen.
     private func raise(_ card: Card) {
         card.wantsRaise = true
         card.order = -1
-    }
-
-    private func overlaps(_ a: Card, _ b: Card) -> Bool {
-        a.realFrame.intersects(b.realFrame)
     }
 }

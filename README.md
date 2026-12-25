@@ -23,6 +23,7 @@ After you turn one on, quit the terminal and run the command again. Everything s
 | Do this | To |
 |---|---|
 | Move your head | Look around |
+| Point at a far window | It comes a little closer |
 | Option + scroll on a window | Push it back or pull it closer |
 | Drag a far window | Move it |
 | Click a far window | Bring it to the front |
@@ -30,10 +31,12 @@ After you turn one on, quit the terminal and run the command again. Everything s
 
 Click the **gear at the top right of the screen** to open the settings:
 
-- **Stillness:** how far your head must move before the view moves
-- **Head movement:** how much you see when you lean
+- **The switch at the top** turns the 3D view on and off
 - **Wallpaper:** choose a 3D wallpaper, or add your own
-- **Use This as the Middle**, **Pause** and **Quit**
+- **Head Movement:** how much you see when you lean
+- **Window Depth:** how far apart the windows are
+- **Stillness:** how far your head must move before the view moves
+- **Recenter** uses where your head is now as the middle
 
 ## Make your own 3D wallpaper
 
@@ -47,9 +50,9 @@ Pictures/3D Wallpapers/
     3 Trees.png       the nearest
 ```
 
-1. In the settings, click **Add My Own**. This opens the folder, with an example in it.
+1. In the settings, click **Add Your Own**. This opens the folder, with an example in it.
 2. Copy the example and replace the pictures. Make them all the same size, such as 3200 x 1800.
-3. Click **Refresh** and choose your wallpaper.
+3. Open the settings again and choose your wallpaper.
 
 Only the middle part shows when you sit still. The rest shows when you lean.
 
@@ -58,8 +61,8 @@ Only the middle part shows when you sit still. The rest shows when you lean.
 1. `HeadTracker` finds your eyes in the webcam picture.
 2. `HeadFilter` turns that into a steady head position, and `Glide` fills in the steps between two camera pictures.
 3. `Desktop` keeps one `Card` for each real window: a live copy and 3 numbers (left/right, up/down, depth).
-4. `Projection` draws a line from your eye to each card. Where the line crosses the screen is where the card is drawn.
-5. `LayeredWallpaper` slides the pictures of the wallpaper: far ones more, near ones less.
+4. `Layout` gives every window its own distance. `Projection` draws a line from your eye to each card. Where the line crosses the screen is where the card is drawn.
+5. `Renderer` draws the windows and the wallpaper (`Wall`) in one go on the graphics chip, and only when something moves.
 6. `Places` keeps one 3D scene for every macOS desktop, so a scene slides away with its windows.
 7. `CoverWindow` shows the result. It sits just behind the window you use, and in front of all others.
 8. `EventTap` catches clicks and scrolls on its own thread, and `Controls` turns them into new numbers for a card.
@@ -70,3 +73,5 @@ Only the middle part shows when you sit still. The rest shows when you lean.
 - Desktop icons are not shown.
 - In a window that you pushed back, text shows slightly late, because you see a copy. The front window is the real one.
 - The 3D effect is only right for one person at a time.
+
+Is it slow? Look at `.build/speed.txt`. The app writes its speed there once a second.

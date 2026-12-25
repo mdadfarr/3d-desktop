@@ -43,7 +43,7 @@ final class Places: NSObject {
     }
 
     @objc private func appChanged() {
-        if current == nil { settleSoon() }
+        if let current { current.desktop.stir() } else { settleSoon() }
     }
 
     /// Wait until macOS has finished sliding.
@@ -68,9 +68,9 @@ final class Places: NSObject {
 
     private func use(_ place: Place?) {
         guard place !== current else { return }
-        current?.desktop.setAwake(false)
+        current?.setAwake(false)
         current = place
-        place?.desktop.setAwake(true)
+        place?.setAwake(true)
         onArrive?(place)
     }
 

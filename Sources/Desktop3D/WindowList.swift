@@ -1,7 +1,7 @@
 import AppKit
 
 /// One real window. The frame is measured from the top left corner of the screen.
-struct WindowInfo {
+struct WindowInfo: Equatable {
     let id: CGWindowID
     let pid: pid_t
     let frame: CGRect

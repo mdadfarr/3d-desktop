@@ -5,7 +5,7 @@ import ImageIO
 /// last one is the nearest. All except the first need see-through parts.
 @MainActor
 enum WallpaperLibrary {
-    /// The choice that shows your normal Mac wallpaper on the back wall of the room.
+    /// The choice that shows your normal Mac wallpaper, far away.
     static let macWallpaper = "My Mac wallpaper"
     static let standard = "Mountains"
 
@@ -26,31 +26,45 @@ enum WallpaperLibrary {
         return names + [macWallpaper]
     }
 
-    /// The pictures of the last wallpaper, so all desktops share the same ones.
-    private static var last: (name: String, images: [CGImage])?
-
-    /// The pictures, from far to near.
-    static func load(_ name: String, again: Bool = false) -> [CGImage] {
-        if let last, last.name == name, !again { return last.images }
-        let images = read(name)
-        last = (name, images)
-        return images
-    }
-
-    private static func read(_ name: String) -> [CGImage] {
+    /// The files of a wallpaper, from far to near.
+    static func files(of name: String) -> [URL] {
+        if name == macWallpaper {
+            guard let screen = NSScreen.screens.first else { return [] }
+            return NSWorkspace.shared.desktopImageURL(for: screen).map { [$0] } ?? []
+        }
         for place in [folder, builtIn] {
             guard let place else { continue }
-            let found = pictures(in: place.appendingPathComponent(name)).compactMap { read($0) }
+            let found = pictures(in: place.appendingPathComponent(name))
             if !found.isEmpty { return found }
         }
         return []
     }
 
-    static func read(_ file: URL) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
-        // Open it now, not in the middle of an animation.
-        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
-        return CGImageSourceCreateImageAtIndex(source, 0, options)
+    /// A small picture of the whole wallpaper. This takes a moment, so don't do it on the main thread.
+    nonisolated static func preview(of files: [URL]) -> CGImage? {
+        let size = CGSize(width: 240, height: 150)
+        guard let context = CGContext(
+            data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .high
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 520,
+        ] as [CFString: Any] as CFDictionary
+        for file in files {
+            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { continue }
+            let width = CGFloat(image.width), height = CGFloat(image.height)
+            let fill = max(size.width / width, size.height / height) * 1.3
+            context.draw(image, in: CGRect(
+                x: (size.width - width * fill) / 2,
+                y: (size.height - height * fill) / 2,
+                width: width * fill,
+                height: height * fill
+            ))
+        }
+        return context.makeImage()
     }
 
     /// Open your folder in Finder. The first time, put an example in it.

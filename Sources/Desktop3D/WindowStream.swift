@@ -56,7 +56,8 @@ final class WindowStream: NSObject, SCStreamOutput, SCStreamDelegate {
         settings.showsCursor = false
         settings.ignoreShadowsSingleWindow = true
         settings.backgroundColor = .clear // keeps the round corners see-through
-        settings.queueDepth = 4
+        settings.queueDepth = 3
+        settings.colorSpaceName = CGColorSpace.sRGB // the same colors as the rest of the scene
         // Pop-up lists get their own card. Without this, they show up twice.
         if #available(macOS 14.2, *) { settings.includeChildWindows = false }
         return settings

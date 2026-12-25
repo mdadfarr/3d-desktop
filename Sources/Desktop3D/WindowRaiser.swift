@@ -3,7 +3,14 @@ import ApplicationServices
 
 /// Brings a real window to the front, so clicks and typing go to it.
 enum WindowRaiser {
+    private static let queue = DispatchQueue(label: "raise", qos: .userInteractive)
+
+    /// This can take long when that app is busy, so it never runs on the main thread.
     static func raise(pid: pid_t, frame: CGRect) {
+        queue.async { raiseNow(pid: pid, frame: frame) }
+    }
+
+    private static func raiseNow(pid: pid_t, frame: CGRect) {
         let app = AXUIElementCreateApplication(pid)
         var value: CFTypeRef?
         AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)

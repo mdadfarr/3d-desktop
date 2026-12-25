@@ -36,7 +36,8 @@ final class Desktop {
     private let looking = DispatchQueue(label: "window list", qos: .userInteractive)
     private var front: CGWindowID?
     private var lastRefresh = 0.0
-    private let mostWindows = 12
+    private var busyUntil = 0.0
+    private let mostWindows = 9
     private let start = CACurrentMediaTime()
 
     init(scene: SceneView, controls: Controls, cover: CoverWindow, memory: Memory, pixelsPerPoint: CGFloat, openArea: CGRect) {
@@ -48,12 +49,19 @@ final class Desktop {
         self.pixelsPerPoint = pixelsPerPoint
     }
 
-    /// Called on every screen refresh. Looks at the windows about 30 times a second.
+    /// Something happens, so look at the windows more often for a while.
+    func stir() {
+        busyUntil = CACurrentMediaTime() + 1
+    }
+
+    /// Called on every screen refresh. Looks at the windows 30 times a second when
+    /// something happens, and 8 times a second when nothing does.
     /// That happens on another thread, so it never delays a drawing.
     func tick() {
         guard isAwake else { return }
         let now = CACurrentMediaTime()
-        if now - lastRefresh > 0.03 && !isLooking {
+        if NSEvent.pressedMouseButtons != 0 { stir() }
+        if now - lastRefresh > (now < busyUntil ? 0.03 : 0.12) && !isLooking {
             lastRefresh = now
             isLooking = true
             let before = changes
@@ -72,6 +80,7 @@ final class Desktop {
 
     /// Complete means that every copy has a picture. Don't wait for it longer than a second.
     private func isComplete(_ now: Double) -> Bool {
+        if scene.wall == nil { return now - start > 3 }
         guard now - start < 1 else { return true }
         return !scene.cards.isEmpty && scene.cards.allSatisfy { live.contains($0.id) || $0.picture != nil }
     }
@@ -135,7 +144,9 @@ final class Desktop {
         let first = scene.cards.isEmpty
         let inFront = windowsInFront(all)
         findAbove(all)
+        let old = windows
         windows = Array(WindowList.normal(in: all, screen: scene.screen.points).prefix(mostWindows))
+        if old != windows { stir() }
 
         for card in scene.cards where !windows.contains(where: { $0.id == card.id }) {
             forget(card)
@@ -146,7 +157,7 @@ final class Desktop {
                 card.order = card.wantsRaise || now - card.raisedAt < 0.4 ? -1 : order
                 if card.realFrame != info.frame { card.move(to: info.frame, screen: scene.screen) }
             } else {
-                add(info, order: order, spread: first && parent(of: order) == nil)
+                add(info, order: order, isBehind: first && order > 0 && parent(of: order) == nil)
             }
         }
         for (order, info) in windows.enumerated() {
@@ -166,6 +177,9 @@ final class Desktop {
             }
         }
         front = main?.id
+        // Don't move anything while you are dragging.
+        if NSEvent.pressedMouseButtons == 0 || first { Layout.apply(to: scene.cards, screen: scene.screen) }
+        if first { for card in scene.cards { card.finish() } }
         arrange(inFront)
     }
 
@@ -198,9 +212,10 @@ final class Desktop {
             if now - since < 0.6 { return }
         }
         waitingSince = nil
-        let notDrawn = leaving.filter { $0.layer.isHidden }
+        let notDrawn = leaving.filter { !$0.isDrawn }
         if !notDrawn.isEmpty {
             notDrawn.forEach { $0.isCovered = false }
+            scene.redraw()
             lastRefresh = 0 // look again at the next screen refresh
             return
         }
@@ -254,6 +269,7 @@ final class Desktop {
         guard isAwake, isReady, openArea.contains(point), let cover, cover.isVisible, cover.isOnActiveSpace else { return false }
         if fresh {
             changes += 1
+            stir()
             let all = WindowList.all()
             if isSliding(all) { return false }
             refresh(all)
@@ -265,17 +281,15 @@ final class Desktop {
         windows.first { $0.frame.contains(point) }?.id
     }
 
-    private func add(_ info: WindowInfo, order: Int, spread: Bool) {
+    private func add(_ info: WindowInfo, order: Int, isBehind: Bool) {
         let card = Card(id: info.id, frame: info.frame, screen: scene.screen)
         card.pid = info.pid
         card.order = order
         if let old = memory[info.id] {
-            card.place(depth: old.depth, offset: old.offset)
+            card.place(depth: old.depth, offset: old.offset, byHand: old.isByHand)
             if let picture = old.picture { card.show(picture, isOld: true) }
-        } else if spread && order > 0 {
-            // At the start, spread the windows out behind the front one.
-            let side = order % 2 == 1 ? 1.0 : -1.0
-            card.place(depth: 15 + Double(order) * 12, offset: CGPoint(x: side * (6 + Double(order) * 3), y: 0))
+        } else if isBehind {
+            card.place(depth: 1) // `Layout` gives it a real place
         }
         scene.add(card)
     }
@@ -291,7 +305,7 @@ final class Desktop {
 
     private func remember(_ card: Card) {
         guard card.parent == nil else { return }
-        memory.keep(Memory.Item(depth: card.goalDepth, offset: card.offset, picture: card.picture), for: card.id)
+        memory.keep(Memory.Item(depth: card.goalDepth, offset: card.goalOffset, isByHand: card.isByHand, picture: card.picture), for: card.id)
     }
 
     /// Copy only the windows that you see as copies. On the glass you see the real
@@ -327,6 +341,7 @@ final class Desktop {
         let stream = WindowStream(window: window, pixels: pixels(of: card), rate: rate(of: card)) { [weak self, weak card] picture in
             // Ignore a picture that arrives after we stopped copying.
             guard let self, let card, self.streams[card.id] != nil else { return }
+            SpeedMeter.shared.picture()
             card.show(picture)
         }
         stream.onStop = { [weak self, weak card, weak stream] in
@@ -357,19 +372,21 @@ final class Desktop {
     }
 
     private func pixels(of card: Card) -> CGSize {
-        // Far windows look small, so a smaller copy is enough. Use only 4 steps, so the size
+        // Far windows look small, so a smaller copy is enough. Use only 8 steps, so the size
         // doesn't change all the time.
         let shown = Head.normalDistance / (Head.normalDistance + card.goalDepth)
-        let part = min(1, (shown * 1.2 * 4).rounded(.up) / 4)
+        let part = min(1, (shown * 1.1 * 8).rounded(.up) / 8)
         return CGSize(width: card.size.width * pixelsPerPoint * part, height: card.size.height * pixelsPerPoint * part)
     }
 
     private func rate(of card: Card) -> Int32 {
         // Far windows are small, so you won't notice fewer copies per second.
+        if card.isPointedAt { return 15 }
         switch card.goalDepth {
         case 0: return 30
-        case ..<40: return 20
-        default: return 5
+        case ..<25: return 15
+        case ..<45: return 6
+        default: return 2
         }
     }
 }

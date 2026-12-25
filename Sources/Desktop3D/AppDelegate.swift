@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastSeen = 0.0
     private let memory = Memory()
     private var places: Places?
+    private var wall: Wall?
+    private var wallsAsked = 0
+    private var timer: Timer?
     private let tap = EventTap()
     private let settings = AppSettings()
     private var panel: SettingsPanel?
@@ -31,11 +34,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             tap.place = $0
         }
         self.places = places
+        addSettings(on: screen)
         places.start()
 
-        addSettings(on: screen)
         tracker.onSighting = { [weak self] in self?.moveHead($0, time: $1) }
         tracker.start { print($0) }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [settings] _ in
+            let speed = SpeedMeter.shared.report()
+            MainActor.assumeIsolated {
+                if settings.isOpen { settings.speed = speed }
+            }
+        }
         print("Press Control + Option + Q to quit.")
     }
 
@@ -44,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             screen: screen,
             size: size(of: screen),
             openArea: openArea(of: screen),
-            backdrop: backdrop(named: settings.wallpaper, on: screen),
+            wall: wall,
             memory: memory,
             head: head
         )
@@ -59,13 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.recentre = { [weak self] in self?.filter.recentre() }
         settings.$stillness.sink { [weak self] in self?.filter.stillness = $0 / 10 }.store(in: &watching)
         settings.$boost.sink { [weak self] in self?.filter.boost = $0 }.store(in: &watching)
-        settings.$wallpaper.dropFirst().sink { [weak self] name in
-            guard let self else { return }
-            _ = WallpaperLibrary.load(name, again: true)
-            for place in self.places?.all ?? [] {
-                place.scene.show(self.backdrop(named: name, on: screen))
-            }
-        }.store(in: &watching)
+        settings.$spacing.sink { Layout.spacing = $0 }.store(in: &watching)
+        settings.$wallpaper.sink { [weak self] in self?.loadWall($0, for: screen) }.store(in: &watching)
         settings.$paused.dropFirst().sink { [weak self] in self?.places?.pause($0) }.store(in: &watching)
         panel = SettingsPanel(settings: settings, screen: screen)
     }
@@ -89,13 +93,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return CGRect(x: open.minX, y: screen.frame.height - open.maxY, width: open.width, height: open.height)
     }
 
-    private func backdrop(named name: String, on screen: NSScreen) -> Backdrop {
-        let images = name == WallpaperLibrary.macWallpaper ? [] : WallpaperLibrary.load(name)
-        if images.isEmpty { return Room(screen: size(of: screen), wallpaper: wallpaper(of: screen)) }
-        return LayeredWallpaper(images: images, screen: size(of: screen))
-    }
-
-    private func wallpaper(of screen: NSScreen) -> NSImage? {
-        NSWorkspace.shared.desktopImageURL(for: screen).flatMap { NSImage(contentsOf: $0) }
+    /// Load the pictures on another thread, and use them when they are ready.
+    private func loadWall(_ name: String, for screen: NSScreen) {
+        var files = WallpaperLibrary.files(of: name)
+        if files.isEmpty { files = WallpaperLibrary.files(of: WallpaperLibrary.standard) }
+        let widest = Int(Double(screen.frame.width * screen.backingScaleFactor) * Wall.extra)
+        wallsAsked += 1
+        let asked = wallsAsked
+        Task { [files] in
+            let new = await Task.detached(priority: .userInitiated) { Wall.load(files, widest: widest) }.value
+            // Did you choose another one in the meantime?
+            guard asked == wallsAsked, let new else { return }
+            wall = new
+            for place in places?.all ?? [] { place.scene.wall = new }
+        }
     }
 }

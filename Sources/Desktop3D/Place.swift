@@ -7,6 +7,7 @@ final class Memory {
     struct Item {
         let depth: Double
         let offset: CGPoint
+        let isByHand: Bool
         let picture: CVPixelBuffer?
     }
 
@@ -32,8 +33,9 @@ final class Place {
     let controls: Controls
     let desktop: Desktop
 
-    init(screen: NSScreen, size: ScreenSize, openArea: CGRect, backdrop: Backdrop, memory: Memory, head: Head) {
-        scene = SceneView(screen: size, backdrop: backdrop, head: head)
+    init(screen: NSScreen, size: ScreenSize, openArea: CGRect, wall: Wall?, memory: Memory, head: Head) {
+        scene = SceneView(screen: size, pixelsPerPoint: screen.backingScaleFactor, head: head)
+        scene.wall = wall
         controls = Controls(scene: scene)
         cover = CoverWindow(screen: screen, content: scene)
         desktop = Desktop(
@@ -56,7 +58,7 @@ final class Place {
         cover.orderFrontRegardless()
         scene.start()
         Task {
-            for _ in 0..<20 where !desktop.isReady {
+            for _ in 0..<70 where !desktop.isReady {
                 desktop.tick()
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
@@ -70,6 +72,12 @@ final class Place {
             context.duration = 0.3
             cover.animator().alphaValue = CoverWindow.solid
         }
+    }
+
+    /// Called when you leave this desktop, and when you come back.
+    func setAwake(_ awake: Bool) {
+        desktop.setAwake(awake)
+        scene.isAwake = awake
     }
 
     func close() {

@@ -34,7 +34,13 @@ struct Glide {
         // 2. Round off the corners, twice.
         let part = 1 - exp(-passed / 0.03)
         soft = Glide.mix(soft, onLine, part)
-        return Glide.mix(now, soft, part)
+        let next = Glide.mix(now, soft, part)
+        // Close enough to see no difference? Then stop, so nothing has to be drawn.
+        if time >= duration && next.distance(to: to) < 0.0005 {
+            soft = to
+            return to
+        }
+        return next
     }
 
     private static func mix(_ a: Head, _ b: Head, _ part: Double) -> Head {
