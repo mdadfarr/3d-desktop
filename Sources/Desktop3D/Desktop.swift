@@ -82,7 +82,9 @@ final class Desktop {
     private func isComplete(_ now: Double) -> Bool {
         if scene.wall == nil { return now - start > 3 }
         guard now - start < 1 else { return true }
-        return !scene.cards.isEmpty && scene.cards.allSatisfy { live.contains($0.id) || $0.picture != nil }
+        return !scene.cards.isEmpty && scene.cards.allSatisfy {
+            live.contains($0.id) || (scene.isOpening ? $0.isFresh : $0.picture != nil)
+        }
     }
 
     /// Called when you leave this macOS desktop, and when you come back.
@@ -288,15 +290,17 @@ final class Desktop {
         let card = Card(id: info.id, frame: info.frame, screen: scene.screen)
         card.pid = info.pid
         card.order = order
-        if let old = memory[info.id] {
+        let old = memory[info.id]
+        // The opening starts with a tidy room. Only what you moved yourself comes back.
+        if let old, old.isByHand || !scene.isOpening {
             card.jump(depth: old.depth, offset: old.offset, byHand: old.isByHand)
             card.slot = old.slot
             card.side = old.side
             card.spot = old.spot
-            if let picture = old.picture { card.show(picture, isOld: true) }
         } else if isBehind {
             card.jump(depth: 1) // `Layout` gives it a real place
         }
+        if let picture = old?.picture { card.show(picture, isOld: true) }
         scene.add(card)
     }
 
@@ -393,7 +397,7 @@ final class Desktop {
     private func pixels(of card: Card) -> CGSize {
         // Far windows look small, so a smaller copy is enough. Use only 8 steps, so the size
         // doesn't change all the time.
-        let shown = Head.normalDistance / (Head.normalDistance + card.goalDepth)
+        let shown = scene.isOpening ? 1 : Head.normalDistance / (Head.normalDistance + card.goalDepth)
         let part = min(1, (shown * 1.1 * 8).rounded(.up) / 8)
         return CGSize(width: card.size.width * pixelsPerPoint * part, height: card.size.height * pixelsPerPoint * part)
     }

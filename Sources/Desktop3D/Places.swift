@@ -6,14 +6,16 @@ import ApplicationServices
 final class Places: NSObject {
     /// Called when you arrive at another desktop. nil means there is no scene here.
     var onArrive: ((Place?) -> Void)?
-    /// Makes the scene for a desktop that you visit for the first time.
-    private let make: () -> Place
+    /// Makes the scene for a desktop that you visit for the first time, with or without the opening.
+    private let make: (Bool) -> Place
+    /// Play the opening once when you start the app, and when you turn the 3D view on again.
+    private var wantsOpening = true
     private(set) var all: [Place] = []
     private var current: Place?
     private var isPaused = false
     private var visits = 0
 
-    init(make: @escaping () -> Place) {
+    init(make: @escaping (Bool) -> Place) {
         self.make = make
         super.init()
     }
@@ -32,6 +34,7 @@ final class Places: NSObject {
             all = []
             use(nil)
         } else {
+            wantsOpening = true
             settle()
         }
     }
@@ -60,7 +63,9 @@ final class Places: NSObject {
         guard !isPaused else { return }
         if let place = here() { return use(place) }
         guard !isFullScreen() else { return use(nil) }
-        let place = make()
+        // Some people get dizzy from big movements. macOS has a setting for that.
+        let place = make(wantsOpening && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        wantsOpening = false
         all.append(place)
         place.open()
         use(place)

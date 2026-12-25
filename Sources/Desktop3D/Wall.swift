@@ -56,13 +56,17 @@ final class Wall: @unchecked Sendable {
 
     /// For every picture: which part of it is at which point of the screen.
     /// part = point (in cm) * the first 2 numbers + the last 2 numbers
-    func map(head: Head, screen: ScreenSize) -> [SIMD4<Float>] {
+    /// `closer` is how much closer the whole wallpaper is than normal, in cm.
+    func map(head: Head, screen: ScreenSize, closer: Double) -> [SIMD4<Float>] {
         let wide = screen.halfWidth * 2, high = screen.halfHeight * 2
         return layers.map { layer -> SIMD4<Float> in
             let depth = Head.normalDistance * layer.slide / (1 - layer.slide)
             // Closer to the screen, you see more of the scene, so it gets smaller.
             let zoom = min(max(Projection.scale(depth: depth, head: head) / (1 - layer.slide), 0.85), 1.15)
-            let cm = max(wide / layer.width, high / layer.height) * Wall.extra * zoom // of one pixel
+            // When you come closer, near things grow faster than far things.
+            let far = Head.normalDistance + depth
+            let grow = far / (far - closer)
+            let cm = max(wide / layer.width, high / layer.height) * Wall.extra * zoom * grow // of one pixel
 
             // Slow down near the edge of the picture, so you never see past it.
             let x = soft(head.x * layer.slide, limit: (layer.width * cm - wide) / 2)

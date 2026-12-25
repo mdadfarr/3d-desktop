@@ -36,8 +36,8 @@ final class Place {
     let controls: Controls
     let desktop: Desktop
 
-    init(screen: NSScreen, size: ScreenSize, openArea: CGRect, wall: Wall?, memory: Memory, head: Head) {
-        scene = SceneView(screen: size, pixelsPerPoint: screen.backingScaleFactor, head: head)
+    init(screen: NSScreen, size: ScreenSize, openArea: CGRect, wall: Wall?, memory: Memory, head: Head, withOpening: Bool) {
+        scene = SceneView(screen: size, pixelsPerPoint: screen.backingScaleFactor, head: head, withOpening: withOpening)
         scene.wall = wall
         controls = Controls(scene: scene)
         cover = CoverWindow(screen: screen, content: scene)
@@ -74,8 +74,10 @@ final class Place {
 
     private func fadeIn() {
         desktop.isReady = true
+        let duration = scene.isOpening ? Opening.fade : 0.3
+        if scene.isOpening { scene.playOpening() }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.3
+            context.duration = duration
             cover.animator().alphaValue = CoverWindow.solid
         }
     }

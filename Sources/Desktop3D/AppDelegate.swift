@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             print("Could not catch clicks. Check the Accessibility permission.")
             exit(1)
         }
-        let places = Places { [unowned self] in self.makePlace(on: screen) }
+        let places = Places { [unowned self] in self.makePlace(on: screen, withOpening: $0) }
         places.onArrive = { [tap] in
             tap.setFront([])
             tap.place = $0
@@ -48,14 +48,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         print("Press Control + Option + Q to quit.")
     }
 
-    private func makePlace(on screen: NSScreen) -> Place {
+    private func makePlace(on screen: NSScreen, withOpening: Bool) -> Place {
         let place = Place(
             screen: screen,
             size: size(of: screen),
             openArea: openArea(of: screen),
             wall: wall,
             memory: memory,
-            head: head
+            head: head,
+            withOpening: withOpening
         )
         place.desktop.onFront = { [tap, weak place] areas in
             if let place, tap.place === place { tap.setFront(areas) }

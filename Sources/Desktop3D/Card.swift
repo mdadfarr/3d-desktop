@@ -83,6 +83,7 @@ final class Card {
     private var movedAt = 0.0
     private var waited = 0.0
     private var ready = 0.0
+    private var wait = 0.0 // seconds until it may fly away
     private var radius: CGFloat?
     /// The newest picture of the window.
     private(set) var texture: Renderer.Picture?
@@ -178,6 +179,21 @@ final class Card {
     /// You moved it yourself, so `Layout` must leave it here.
     func stay() {
         if goalDepth > 0 { isByHand = true }
+    }
+
+    /// For the opening: lie flat at your real place, and fly to where you are now a bit later.
+    func flyFromGlass(after seconds: Double) {
+        let spot = goalSpot
+        jump(depth: 0, byHand: spot.isByHand)
+        go(to: spot)
+        wait = seconds
+        setPace(Opening.pace)
+    }
+
+    func setPace(_ strength: Double) {
+        right.strength = strength
+        down.strength = strength
+        back.strength = strength
     }
 
     /// Stop moving, and be where it was going.
@@ -315,6 +331,10 @@ final class Card {
 
     /// Returns true when the card moved.
     private func move(_ passed: Double) -> Bool {
+        if wait > 0 {
+            wait -= passed
+            return false
+        }
         // Before a window leaves the glass, wait for a new copy (but not forever), and
         // then give the cover window a moment to come to the front.
         if isOnGlass && goalDepth > 0 {
@@ -395,13 +415,14 @@ final class Card {
     var place: Pose { pose }
 
     /// Everything that the shader must know about this card.
-    func numbers(on screen: ScreenSize, head: Head) -> WindowNumbers {
+    /// `shadows` is how dark all shadows are. 1 is normal.
+    func numbers(on screen: ScreenSize, head: Head, shadows: Double) -> WindowNumbers {
         let now = pose
         let isSeen = !isHidden && texture != nil
         // The shadow falls on something behind the window. When you lean, it slides
         // out from under the window, and that shows how far apart they are.
         let isWindow = parent == nil
-        let shadowDark: Double = (isSeen || isHidden) ? 0.6 * shadow.value * visible.value : 0
+        let shadowDark: Double = (isSeen || isHidden) ? 0.6 * shadows * shadow.value * visible.value : 0
         let dark: Double = min(0.28, now.depth / 80 * 0.32) * (1 - 0.7 * glow.value)
         let round = Double(radius ?? 10) / screen.pointsPerCm
         let halfWidth = Double(size.width) / 2 / screen.pointsPerCm

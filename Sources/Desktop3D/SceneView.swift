@@ -8,6 +8,11 @@ final class SceneView: NSView {
     let screen: ScreenSize
     /// The head position that is drawn now.
     private(set) var head: Head
+    /// The same, without the lean of the opening.
+    private var ownHead: Head
+    private var opening: Opening?
+    /// True until the opening is over. The copies are then as sharp as the real windows.
+    private(set) var isOpening: Bool
     /// Set the newest position from the camera here. The drawn head glides to it.
     var glide: Glide
     private(set) var cards: [Card] = []
@@ -35,10 +40,12 @@ final class SceneView: NSView {
     private var goodSeconds = 0
     private var patience = 4
 
-    init(screen: ScreenSize, pixelsPerPoint: CGFloat, head: Head) {
+    init(screen: ScreenSize, pixelsPerPoint: CGFloat, head: Head, withOpening: Bool) {
         self.screen = screen
         self.pixelsPerPoint = pixelsPerPoint
         self.head = head
+        ownHead = head
+        isOpening = withOpening
         glide = Glide(head)
         super.init(frame: CGRect(origin: .zero, size: screen.points))
         metal.device = Renderer.shared.device
@@ -116,6 +123,28 @@ final class SceneView: NSView {
         }
     }
 
+    /// Put every window flat at its real place, and let them fly away one by one.
+    /// The farthest goes first, so no window has to fly through another one.
+    func playOpening() {
+        let flying = cards.filter { $0.parent == nil && $0.goalDepth > 0 }.sorted { $0.goalDepth > $1.goalDepth }
+        for (place, card) in flying.enumerated() {
+            card.flyFromGlass(after: Opening.firstWindow + Double(place) * Opening.between)
+        }
+        opening = Opening(windows: flying.count)
+        redraw()
+    }
+
+    private func stepOpening(_ passed: Double) {
+        guard opening != nil else { return }
+        opening?.step(passed)
+        framesLeft = max(framesLeft, 1)
+        if opening?.isOver == true {
+            opening = nil
+            isOpening = false
+            for card in cards { card.setPace(Spring.normal) }
+        }
+    }
+
     @objc private func tick(_ link: CADisplayLink) {
         let began = CACurrentMediaTime()
         let gap = link.timestamp - lastTime
@@ -125,7 +154,10 @@ final class SceneView: NSView {
         guard isAwake else { return }
 
         let before = head
-        head = glide.next(after: head, passed: passed)
+        stepOpening(passed)
+        ownHead = glide.next(after: ownHead, passed: passed)
+        head = ownHead
+        head.x += opening?.lean ?? 0
         if head != before { framesLeft = max(framesLeft, 1) }
         onHead?()
         pointAt(NSEvent.mouseLocation)
@@ -156,6 +188,7 @@ final class SceneView: NSView {
         var seen = (cards + fading).sorted { $0.farness < $1.farness }
         if seen.count > Renderer.mostWindows { seen.removeLast(seen.count - Renderer.mostWindows) }
         let pixels = metal.drawableSize
+        let open = opening?.open ?? 1
         let scene = SceneNumbers(
             eye: SIMD4(Float(head.x), Float(head.y), Float(head.z), 0),
             size: SIMD4(Float(screen.halfWidth), Float(screen.halfHeight), Float(pixels.width), Float(pixels.height)),
@@ -164,10 +197,10 @@ final class SceneView: NSView {
         let isDrawn = Renderer.shared.draw(
             on: metal,
             scene: scene,
-            windows: seen.map { $0.numbers(on: screen, head: head) },
+            windows: seen.map { $0.numbers(on: screen, head: head, shadows: 0.4 + 0.6 * open) },
             pictures: seen.map { $0.texture },
             wall: wall,
-            map: wall?.map(head: head, screen: screen) ?? []
+            map: wall?.map(head: head, screen: screen, closer: 45 * (1 - open)) ?? []
         ) { [weak self] time in
             SpeedMeter.shared.chip(time)
             DispatchQueue.main.async { [weak self] in

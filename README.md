@@ -32,7 +32,7 @@ After you turn one on, quit the terminal and run the command again. Everything s
 
 Click the **gear at the top right of the screen** to open the settings:
 
-- **The switch at the top** turns the 3D view on and off
+- **The switch at the top** turns the 3D view on and off. When you turn it on, you see the opening again
 - **Wallpaper:** choose a 3D wallpaper, or add your own
 - **Head Movement:** how much you see when you lean
 - **Window Depth:** how far apart the windows are

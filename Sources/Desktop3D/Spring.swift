@@ -5,7 +5,9 @@ struct Spring {
     var value = 0.0
     var goal = 0.0
     private var speed = 0.0
-    private let strength = 13.0
+    static let normal = 13.0
+    /// Higher is faster.
+    var strength = Spring.normal
 
     mutating func jump(to new: Double) {
         value = new
