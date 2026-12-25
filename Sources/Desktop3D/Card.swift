@@ -374,7 +374,7 @@ final class Card {
     /// Windows behind the glass turn a little to face you, all by the same 5 degrees.
     /// Only in the middle of the room it is less, because there it changes from left to right.
     private static func turn(x: Double, depth: Double) -> Double {
-        -tanh(x / 1.5) * 0.09 * min(1, depth / 14)
+        -tanh(x / 1.5) * 0.09 * min(1, depth / 10)
     }
 
     /// Smaller is nearer. At the same depth, use the real window order.
@@ -423,7 +423,7 @@ final class Card {
         // out from under the window, and that shows how far apart they are.
         let isWindow = parent == nil
         let shadowDark: Double = (isSeen || isHidden) ? 0.6 * shadows * shadow.value * visible.value : 0
-        let dark: Double = min(0.28, now.depth / 80 * 0.32) * (1 - 0.7 * glow.value)
+        let dark: Double = min(0.28, now.depth / 45 * 0.26) * (1 - 0.7 * glow.value)
         let round = Double(radius ?? 10) / screen.pointsPerCm
         let halfWidth = Double(size.width) / 2 / screen.pointsPerCm
         let halfHeight = Double(size.height) / 2 / screen.pointsPerCm

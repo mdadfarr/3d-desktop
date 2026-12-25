@@ -111,12 +111,16 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
               let leftEye = marks.leftEye, let rightEye = marks.rightEye else { return nil }
         let a = middle(leftEye.pointsInImage(imageSize: size))
         let b = middle(rightEye.pointsInImage(imageSize: size))
-        let gap = Double(hypot(a.x - b.x, a.y - b.y))
-        guard gap > 8 else { return nil }
+        let seenGap = Double(hypot(a.x - b.x, a.y - b.y))
+        guard seenGap > 8 else { return nil }
+        // When you turn your head, your eyes look closer together. That doesn't mean that you
+        // moved away, so find out how far you turned, and correct it.
+        let nose = marks.noseCrest?.pointsInImage(imageSize: size) ?? []
+        let gap = seenGap / cos(turn(eyes: a, b, gap: seenGap, nose: nose))
         follow(CGPoint(x: (a.x + b.x) / 2 / size.width, y: (a.y + b.y) / 2 / size.height), gap: gap / Double(size.width))
 
         // Your eyes are 6.3 cm apart, so the gap tells us how many cm one pixel is.
-        // The gap shakes, and gets smaller when you turn your head, so change it slowly.
+        // The gap shakes a bit, so change it slowly.
         let before = steadyGap ?? gap
         let steady = before + (gap - before) * (1 - exp(-min(max(time - lastLook, 0), 0.1) / 0.5))
         steadyGap = steady
@@ -131,6 +135,23 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             y: -up * cmPerPixel,
             eyeGap: gap
         )
+    }
+
+    /// How far your head is turned to the side. The tip of your nose sticks out about 4 cm, so
+    /// when you turn, it is no longer in the middle between your eyes.
+    private func turn(eyes a: CGPoint, _ b: CGPoint, gap: Double, nose: [CGPoint]) -> Double {
+        let acrossX = Double(b.x - a.x) / gap, acrossY = Double(b.y - a.y) / gap
+        var tip = 0.0 // how far it is from the line through your eyes
+        var side = 0.0
+        for point in nose {
+            let x = Double(point.x - (a.x + b.x) / 2), y = Double(point.y - (a.y + b.y) / 2)
+            let away = abs(y * acrossX - x * acrossY)
+            if away > tip {
+                tip = away
+                side = x * acrossX + y * acrossY
+            }
+        }
+        return min(max(atan(side / gap * realEyeGap / 4), -0.7), 0.7)
     }
 
     /// Move the box along with the eyes, for the next picture.

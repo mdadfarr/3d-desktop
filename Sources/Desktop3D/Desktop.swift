@@ -407,8 +407,8 @@ final class Desktop {
         if card.isPointedAt { return 15 }
         switch card.goalDepth {
         case 0: return 30
-        case ..<25: return 15
-        case ..<45: return 6
+        case ..<20: return 15
+        case ..<40: return 6
         default: return 2
         }
     }

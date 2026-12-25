@@ -9,9 +9,10 @@ import AppKit
 enum Layout {
     /// How far apart the windows are. 1 is normal.
     static var spacing = 1.0
-    /// The distances behind the glass, in cm. All are different, so all windows move
-    /// differently when you lean.
-    private static let depths = [16.0, 32, 48, 64, 80, 24, 40, 56, 72]
+    /// How much a window moves on the screen when your head moves 1 cm. The steps between
+    /// them are the same, so no window suddenly moves much more than the one next to it.
+    /// The first 5 are for the windows that are open at the start. The others fit in between.
+    private static let shares = [0.17, 0.24, 0.31, 0.38, 0.45, 0.205, 0.275, 0.345, 0.415]
 
     static func apply(to cards: [Card], screen: ScreenSize) {
         let windows = cards.filter { $0.parent == nil }.sorted { $0.order < $1.order }
@@ -28,7 +29,9 @@ enum Layout {
                 behind.append(card)
             }
         }
-        for card in behind where card.slot == 0 { card.slot = freeSlot(windows) }
+        // The front window gets a number too, so it knows where to go later.
+        let isStart = windows.allSatisfy { $0.slot == 0 }
+        for card in windows where card.slot == 0 { card.slot = freeSlot(windows, isStart: isStart) }
 
         // From near to far, because far windows must look out from behind near ones.
         for card in behind.sorted(by: { depth(of: $0) < depth(of: $1) }) {
@@ -38,7 +41,7 @@ enum Layout {
                 if !isBack { card.go(to: old) }
                 continue
             }
-            let new = find(for: card, among: windows, front, screen)
+            let new = find(for: card, among: behind, front, screen)
             // Moving it is no use when you still can't see it.
             if isBack && isGood(card.goalSpot, for: card) && !isSeen(box(new, card, screen), front, screen) { continue }
             card.go(to: new)
@@ -46,7 +49,12 @@ enum Layout {
     }
 
     private static func depth(of card: Card) -> Double {
-        depths[min(max(card.slot, 1), depths.count) - 1] * spacing
+        let share = Layout.share(of: card)
+        return Head.normalDistance * share / (1 - share) * spacing
+    }
+
+    private static func share(of card: Card) -> Double {
+        shares[min(max(card.slot, 1), shares.count) - 1]
     }
 
     /// False when `Layout` never gave it this place, or when you changed the spacing since then.
@@ -54,41 +62,45 @@ enum Layout {
         spot.isByHand || (card.slot > 0 && abs(spot.depth - depth(of: card)) < 0.01)
     }
 
-    /// A place where the window looks out a little from behind everything in front of it.
-    private static func find(for card: Card, among windows: [Card], _ front: CGRect?, _ screen: ScreenSize) -> Spot {
-        let depth = Layout.depth(of: card)
-        // The outer edges of what is in front of it, in cm, as you see them.
-        var left = Double(front?.minX ?? -4), right = Double(front?.maxX ?? 4)
-        var top = Double(front?.minY ?? CGFloat(-screen.halfHeight * 0.4))
-        for other in windows where other !== card && !other.isByHand && other.goalDepth > 0 && other.goalDepth < depth {
-            guard isGood(other.goalSpot, for: other) else { continue }
-            let seen = box(other.goalSpot, other, screen)
-            left = min(left, Double(seen.minX))
-            right = max(right, Double(seen.maxX))
-            top = min(top, Double(seen.minY))
-        }
+    /// A place where the window looks out from behind the front window. Far windows look out
+    /// further than near ones, so they don't hide each other.
+    private static func find(for card: Card, among behind: [Card], _ front: CGRect?, _ screen: ScreenSize) -> Spot {
+        // The edges of the front window, in cm.
+        let left = Double(front?.minX ?? -4), right = Double(front?.maxX ?? 4)
+        let top = Double(front?.minY ?? CGFloat(-screen.halfHeight * 0.4))
 
-        // Go to the side with the most room, but don't change sides for a small difference.
-        let lean = Double(card.home.x) * 0.6 + card.side * 1.5
-        card.side = right - lean <= -left + lean ? 1 : -1
+        // Go to the side with more room and fewer windows, but don't change sides for a
+        // small difference.
+        func crowd(_ side: Double) -> Double {
+            Double(behind.filter { $0 !== card && $0.goalDepth > 0 && $0.side == side }.count) * 1.6
+        }
+        let lean = Double(card.home.x) * 0.6 + card.side * 0.75
+        card.side = right + crowd(1) - lean <= -left + crowd(-1) + lean ? 1 : -1
         let side = card.side
-        let edge = side > 0 ? right : -left
+
+        let depth = Layout.depth(of: card)
         let small = Head.normalDistance / (Head.normalDistance + depth)
         let halfWidth = Double(card.size.width) / 2 / screen.pointsPerCm * small
         let halfHeight = Double(card.size.height) / 2 / screen.pointsPerCm * small
+        let steps = (share(of: card) - shares[0]) / 0.07 // 0 is the nearest
         // Not much further than the screen, or you would never see it.
-        let wanted = min(edge + 2.3, screen.halfWidth + 1.2)
-        let already = side * Double(card.home.x) * small + halfWidth
-        let isFine = already > wanted && already < screen.halfWidth + 1.2
-        let x = isFine ? Double(card.home.x) : side * (wanted - halfWidth) / small
-        top = max(top - 0.45, -screen.halfHeight + 1.2)
-        let y = min(Double(card.home.y), (top + halfHeight) / small)
-        return Spot(x: x, y: y, depth: depth, isByHand: false)
+        let edge = min((side > 0 ? right : -left) + 1.4 + 1.2 * steps, screen.halfWidth + 1.2)
+        let highest = max(top - 0.45 * (1 + steps), -screen.halfHeight + 1.2)
+        return Spot(
+            x: side * (edge - halfWidth) / small,
+            y: min(Double(card.home.y), (highest + halfHeight) / small),
+            depth: depth, isByHand: false
+        )
     }
 
-    private static func freeSlot(_ windows: [Card]) -> Int {
+    /// At the start, the front window gets the nearest place, the next one the second, and
+    /// so on. Later, a new window gets the nearest place that is free.
+    private static func freeSlot(_ windows: [Card], isStart: Bool) -> Int {
         let used = Set(windows.map { $0.slot })
-        return (1...depths.count).first { !used.contains($0) } ?? depths.count
+        let free = (1...shares.count).filter { !used.contains($0) }
+        // With more than 5 windows, the big steps don't fit, so use the small ones.
+        if isStart && windows.count <= 5 { return free.first ?? shares.count }
+        return free.min { shares[$0 - 1] < shares[$1 - 1] } ?? shares.count
     }
 
     /// Where you see a window that lives at this spot, in cm, when you sit in the middle.
