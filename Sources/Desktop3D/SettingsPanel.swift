@@ -8,7 +8,7 @@ final class SettingsPanel {
     static let edge: CGFloat = 14
 
     private let settings: AppSettings
-    private let screen: NSScreen
+    private var screen: NSScreen
     // Above everything in the scene.
     private let button = GlassWindow(level: .statusBar)
     private let panel = GlassWindow(level: .statusBar)
@@ -21,11 +21,22 @@ final class SettingsPanel {
         gear.onClick = { [weak self] in self?.toggle() }
         gear.onDrag = { [weak self] in self?.moveButton(to: $0) }
         button.show(gear)
+        placeButton()
+
+        panel.show(ClickableHostingView(rootView: SettingsView(settings: settings)))
+    }
+
+    /// You connected or removed a monitor.
+    func move(to screen: NSScreen) {
+        close()
+        self.screen = screen
+        placeButton()
+    }
+
+    private func placeButton() {
         let room = roomForButton
         button.setFrameOrigin(CGPoint(x: room.minX + settings.gear.x * room.width, y: room.minY + settings.gear.y * room.height))
         button.orderFrontRegardless()
-
-        panel.show(ClickableHostingView(rootView: SettingsView(settings: settings)))
     }
 
     /// True when the last click closed the settings. Then it must not do anything else.

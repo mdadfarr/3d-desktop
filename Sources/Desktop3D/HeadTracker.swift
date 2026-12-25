@@ -52,6 +52,32 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             if on { self.session.startRunning() } else { self.session.stopRunning() }
         }
         // You may sit somewhere else when it comes back, so start looking from zero.
+        lookFromZero()
+    }
+
+    /// Call this when the screens changed. The camera can be gone then, for example because it was
+    /// in the monitor, or because you closed your MacBook.
+    func checkCamera() {
+        control.async {
+            guard let old = self.session.inputs.first as? AVCaptureDeviceInput,
+                  let camera = AVCaptureDevice.default(for: .video),
+                  camera.uniqueID != old.device.uniqueID || !old.device.isConnected,
+                  let new = try? AVCaptureDeviceInput(device: camera) else { return }
+            self.session.beginConfiguration()
+            self.session.removeInput(old)
+            self.session.sessionPreset = .high // every camera can do this
+            for input in [new, old] where self.session.inputs.isEmpty && self.session.canAddInput(input) {
+                self.session.addInput(input)
+            }
+            if self.session.canSetSessionPreset(.hd1280x720) { self.session.sessionPreset = .hd1280x720 }
+            self.session.outputs.forEach(self.showUnmirrored)
+            self.session.commitConfiguration()
+            if self.isOn && !self.session.isRunning { self.session.startRunning() }
+        }
+        lookFromZero()
+    }
+
+    private func lookFromZero() {
         queue.async {
             self.box = nil
             self.shape = nil
@@ -78,13 +104,16 @@ final class HeadTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         output.setSampleBufferDelegate(self, queue: queue)
         guard session.canAddOutput(output) else { return "The camera can't be read." }
         session.addOutput(output)
-        if let connection = output.connection(with: .video), connection.isVideoMirroringSupported {
-            connection.automaticallyAdjustsVideoMirroring = false
-            connection.isVideoMirrored = false
-        }
+        showUnmirrored(output)
         session.commitConfiguration()
         if isOn { session.startRunning() }
         return nil
+    }
+
+    private func showUnmirrored(_ output: AVCaptureOutput) {
+        guard let connection = output.connection(with: .video), connection.isVideoMirroringSupported else { return }
+        connection.automaticallyAdjustsVideoMirroring = false
+        connection.isVideoMirrored = false
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {

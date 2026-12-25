@@ -15,6 +15,8 @@ final class Places: NSObject {
     /// The scene that is closing now.
     private var leaving: Place?
     private var isPaused = false
+    /// True while the screens are changing. Then there is no scene at all.
+    private var isDown = false
     private var visits = 0
 
     init(make: @escaping (Bool) -> Place) {
@@ -52,6 +54,23 @@ final class Places: NSObject {
         }
     }
 
+    /// The screens are changing, so the scenes don't fit any more. Close them all at once.
+    func takeDown() {
+        isDown = true
+        let old = all
+        all = []
+        current = nil
+        onArrive?(nil)
+        for place in old { place.close() }
+    }
+
+    /// The new screen is ready.
+    func buildAgain() {
+        isDown = false
+        wantsOpening = true
+        settle()
+    }
+
     @objc private func arrive() {
         // A desktop that you visited before still has its scene, so go on at once.
         use(here())
@@ -73,7 +92,7 @@ final class Places: NSObject {
     }
 
     private func settle() {
-        guard !isPaused else { return }
+        guard !isPaused && !isDown else { return }
         if let place = here() { return use(place) }
         guard !isFullScreen() else { return use(nil) }
         // Some people get dizzy from big movements. macOS has a setting for that.

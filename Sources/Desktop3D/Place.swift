@@ -25,6 +25,12 @@ final class Memory {
         newest.append(id)
         if newest.count > 24 { items[newest.removeFirst()] = nil }
     }
+
+    /// The places are in cm on the old screen, so they are wrong on a new one.
+    func clear() {
+        items = [:]
+        newest = []
+    }
 }
 
 /// One macOS desktop with its own 3D scene. The scene slides away together with the

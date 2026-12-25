@@ -17,10 +17,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings = AppSettings()
     private var panel: SettingsPanel?
     private var watching: Set<AnyCancellable> = []
+    /// The screen with the menu bar. The 3D view is on this one.
+    private var screen: NSScreen!
+    /// The screens that the 3D view was made for.
+    private var screensInUse: [String] = []
+    private var areScreensChanging = false
+    private var screenChanges = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         QuitKey.install()
-        guard let screen = NSScreen.screens.first else { return }
+        guard let first = NSScreen.screens.first else { return }
+        screen = first
+        screensInUse = allScreens()
         guard Permissions.canRecordScreen(), Permissions.canControlWindows() else { exit(1) }
         Watchdog.start()
 
@@ -28,14 +36,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             print("Could not catch clicks. Check the Accessibility permission.")
             exit(1)
         }
-        let places = Places { [unowned self] in self.makePlace(on: screen, withOpening: $0) }
+        let places = Places { [unowned self] in self.makePlace(withOpening: $0) }
         places.onArrive = { [tap] in
             tap.setFront([])
             tap.place = $0
         }
         tap.onClick = { [weak self] in self?.panel?.clicked(at: $0) }
         self.places = places
-        addSettings(on: screen)
+        addSettings()
         places.start()
 
         tracker.onSighting = { [weak self] in self?.moveHead($0, time: $1) }
@@ -49,7 +57,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         print("Press Control + Option + Q to quit.")
     }
 
-    private func makePlace(on screen: NSScreen, withOpening: Bool) -> Place {
+    // MARK: - Screens
+
+    /// You connected or removed a monitor, or changed its size. Everything was measured for the
+    /// old screen, so take the scene away at once, and make a new one for the new screen.
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        guard let places, areScreensChanging || allScreens() != screensInUse else { return }
+        if !areScreensChanging {
+            areScreensChanging = true
+            places.takeDown()
+        }
+        // macOS says this a few times in a row, and also moves your windows. Wait until it is done.
+        screenChanges += 1
+        let change = screenChanges
+        Task {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if change == screenChanges { useNewScreen() }
+        }
+    }
+
+    /// Start over, the same as when you start the app.
+    private func useNewScreen() {
+        // No screen at all? Then macOS tells us again when there is one.
+        guard let first = NSScreen.screens.first else { return }
+        screen = first
+        screensInUse = allScreens()
+        areScreensChanging = false
+        memory.clear()
+        head = Head()
+        filter.restart()
+        tracker.checkCamera()
+        wall = nil
+        loadWall(settings.wallpaper)
+        panel?.move(to: first)
+        places?.buildAgain()
+    }
+
+    /// Which screens there are, where they are, and how big.
+    private func allScreens() -> [String] {
+        NSScreen.screens.map { screen in
+            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            return "\(number?.intValue ?? 0) \(screen.frame) \(screen.backingScaleFactor)"
+        }
+    }
+
+    private func makePlace(withOpening: Bool) -> Place {
         let place = Place(
             screen: screen,
             size: size(of: screen),
@@ -70,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Use the settings now, and again each time you change one.
-    private func addSettings(on screen: NSScreen) {
+    private func addSettings() {
         settings.quit = { [weak self] in
             // First close the room, like when you turn it off.
             self?.tracker.turn(on: false)
@@ -81,21 +133,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$stillness.sink { [weak self] in self?.filter.stillness = $0 / 10 }.store(in: &watching)
         settings.$boost.sink { [weak self] in self?.filter.boost = $0 }.store(in: &watching)
         settings.$spacing.sink { Layout.spacing = $0 }.store(in: &watching)
-        settings.$wallpaper.sink { [weak self] in self?.loadWall($0, for: screen) }.store(in: &watching)
-        settings.$paused.dropFirst().sink { [weak self] in self?.pause($0, on: screen) }.store(in: &watching)
-        settings.$isOpen.sink { [weak self] in if $0 { self?.lookAtWallpaper(on: screen) } }.store(in: &watching)
+        settings.$wallpaper.sink { [weak self] in self?.loadWall($0) }.store(in: &watching)
+        settings.$paused.dropFirst().sink { [weak self] in self?.pause($0) }.store(in: &watching)
+        settings.$isOpen.sink { [weak self] in if $0 { self?.lookAtWallpaper() } }.store(in: &watching)
         panel = SettingsPanel(settings: settings, screen: screen)
     }
 
     /// Off means really off: no scene, and no camera.
-    private func pause(_ paused: Bool, on screen: NSScreen) {
+    private func pause(_ paused: Bool) {
         tracker.turn(on: !paused)
         head = Head()
         filter.restart()
         if !paused && settings.wallpaper == WallpaperLibrary.macWallpaper {
             // It may have changed while the scene was off, and the opening must start with the right one.
             wall = nil
-            loadWall(settings.wallpaper, for: screen)
+            loadWall(settings.wallpaper)
         }
         places?.pause(paused)
     }
@@ -120,9 +172,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Load the pictures on another thread, and use them when they are ready.
-    private func loadWall(_ name: String, for screen: NSScreen) {
+    private func loadWall(_ name: String) {
         wallsAsked += 1
-        if name == WallpaperLibrary.macWallpaper { return lookAtWallpaper(on: screen, isNew: true) }
+        if name == WallpaperLibrary.macWallpaper { return lookAtWallpaper(isNew: true) }
         let asked = wallsAsked
         var files = WallpaperLibrary.files(of: name)
         if files.isEmpty { files = WallpaperLibrary.files(of: WallpaperLibrary.standard) }
@@ -138,7 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Take a new picture of your own Mac wallpaper, for the settings and for the room. This
     /// happens each time you open the settings, because you may have changed it.
     /// `isNew` is true when you have just chosen it. Then all macOS desktops get it.
-    private func lookAtWallpaper(on screen: NSScreen, isNew: Bool = false) {
+    private func lookAtWallpaper(isNew: Bool = false) {
         let asked = wallsAsked
         let size = screen.frame.size, scale = screen.backingScaleFactor
         let pixels = CGSize(width: size.width * scale, height: size.height * scale)
