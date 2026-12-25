@@ -255,11 +255,13 @@ final class Desktop {
     }
 
     private func findAbove(_ all: [WindowInfo]) {
+        let dockLevel = Int(CGWindowLevelForKey(.dockWindow))
         let screenArea = scene.screen.points.width * scene.screen.points.height
         above = all.filter {
             // Some system windows are invisible and as big as the screen. Skip those.
             $0.level > NSWindow.Level.floating.rawValue
-                && $0.owner != "Dock" && $0.owner != "Window Server"
+                // The menus of the Dock are above it. For the Dock itself we ask `Dock`.
+                && ($0.owner != "Dock" || $0.level > dockLevel) && $0.owner != "Window Server"
                 && $0.frame.width * $0.frame.height < screenArea * 0.6
         }.map(\.frame)
     }
@@ -274,7 +276,8 @@ final class Desktop {
             if isSliding(all) { return false }
             refresh(all)
         }
-        return !above.contains { $0.contains(point) }
+        if above.contains(where: { $0.contains(point) }) { return false }
+        return !fresh || !Dock.takes(point)
     }
 
     func realWindow(at point: CGPoint) -> CGWindowID? {
