@@ -78,6 +78,11 @@ final class EventTap: @unchecked Sendable {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let clicks { CGEvent.tapEnable(tap: clicks, enable: true) }
+            if isKeepingDrags {
+                // We may have missed that you let go of the button.
+                keepDrags(false)
+                return ask { $0.controls.letGo() }
+            }
             return false
         case .leftMouseDown:
             if now.isIdle { return false }

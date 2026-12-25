@@ -14,10 +14,19 @@ final class Controls {
         let spot: (right: Double, down: Double, away: Double)
     }
 
+    /// You are holding a window that is behind the glass.
+    private struct Hold {
+        let card: Card
+        let spot: (right: Double, down: Double, away: Double) // the point of the window that you hold
+        let since: Double
+    }
+
     private let scene: SceneView
     private var scrolling: Card?
     private var lastScroll = 0.0
-    private var dragging: Card?
+    private var hold: Hold?
+    /// How far the window moved because you moved your head, in cm.
+    private var headTravel = 0.0
     private var resize: Resize?
     private var lastPoint = CGPoint.zero
     private var travelled = 0.0
@@ -44,7 +53,10 @@ final class Controls {
             scrolling = nil
             return !passes(point)
         }
-        if !continues { scrolling = scene.card(at: point)?.root }
+        if !continues {
+            scrolling = scene.card(at: point)?.root
+            scrolling?.rememberSpot()
+        }
         lastScroll = now
         guard let card = scrolling else { return true }
         let before = card.goalDepth
@@ -66,7 +78,7 @@ final class Controls {
     func letGo() -> Bool {
         endResize()
         kept = false
-        dragging = nil
+        hold = nil
         return false
     }
 
@@ -79,9 +91,14 @@ final class Controls {
         }
         if passes(point) { return letGo() }
         kept = true
-        dragging = scene.card(at: point)?.root
+        hold = nil
+        if let card = scene.card(at: point)?.root {
+            let spot = card.place.spot(under: point, head: scene.head, screen: scene.screen)
+            hold = Hold(card: card, spot: spot, since: CACurrentMediaTime())
+        }
         lastPoint = point
         travelled = 0
+        headTravel = 0
         return kept
     }
 
@@ -89,23 +106,42 @@ final class Controls {
         let delta = CGSize(width: point.x - lastPoint.x, height: point.y - lastPoint.y)
         lastPoint = point
         travelled += abs(delta.width) + abs(delta.height)
+        follow()
+        return hold != nil || resize != nil || kept
+    }
+
+    /// Called for every picture. What you hold stays under the mouse. So when you move your
+    /// head, you move the window through the room, the same as when you move the mouse.
+    func follow() {
         if let resize {
-            if travelled > 4 { change(resize, to: point) }
-            return true
+            if travelled > 4 { change(resize, to: lastPoint) }
+        } else if let hold {
+            let moved = hold.card.hold(
+                right: hold.spot.right, down: hold.spot.down, under: lastPoint, head: scene.head, screen: scene.screen
+            )
+            if travelled <= 4 { headTravel += moved }
+            if !isClick(hold) { hold.card.stay() }
         }
-        guard let card = dragging else { return kept }
-        if travelled > 4 { card.drag(by: delta, head: scene.head, screen: scene.screen) }
-        return true
+    }
+
+    /// Short, or nothing moved? Then it is a click.
+    private func isClick(_ hold: Hold) -> Bool {
+        travelled <= 4 && (CACurrentMediaTime() - hold.since < 0.3 || headTravel < 0.5)
     }
 
     func mouseUp() -> Bool {
-        let clicked = travelled <= 4 ? dragging ?? resize?.card : nil
+        var clicked: Card?
+        if let hold {
+            if isClick(hold) { clicked = hold.card } else { hold.card.stay() }
+        } else if travelled <= 4 {
+            clicked = resize?.card
+        }
         endResize()
         if let clicked, !clicked.isHidden {
             bringForward(clicked)
             raise(clicked)
         }
-        dragging = nil
+        hold = nil
         return kept
     }
 
@@ -113,7 +149,7 @@ final class Controls {
 
     private func startResize(_ card: Card, _ edges: Edges, at point: CGPoint) {
         kept = true
-        dragging = nil
+        hold = nil
         lastPoint = point
         travelled = 0
         let place = card.place
@@ -143,6 +179,7 @@ final class Controls {
             new.size.height = old.maxY - new.origin.y
         }
         new = CGRect(x: new.minX.rounded(), y: new.minY.rounded(), width: new.width.rounded(), height: new.height.rounded())
+        guard new != resize.card.realFrame else { return }
         resize.card.resize(to: new, screen: scene.screen)
         WindowResizer.shared.change(to: new)
     }

@@ -169,8 +169,8 @@ final class Desktop {
             if inFront.contains(main.id) && !expected.contains(main.id) && !card.isOnGlass {
                 // macOS put this window in front, for example after Command + Tab.
                 // You already see the real one, so its card goes there at once.
-                card.jump(depth: 0)
                 controls.bringForward(card)
+                card.finish()
             } else if main.id != front, !first,
                       NSWorkspace.shared.frontmostApplication?.processIdentifier == main.pid {
                 controls.bringForward(card)
@@ -287,6 +287,9 @@ final class Desktop {
         card.order = order
         if let old = memory[info.id] {
             card.jump(depth: old.depth, offset: old.offset, byHand: old.isByHand)
+            card.slot = old.slot
+            card.side = old.side
+            card.spot = old.spot
             if let picture = old.picture { card.show(picture, isOld: true) }
         } else if isBehind {
             card.jump(depth: 1) // `Layout` gives it a real place
@@ -305,7 +308,11 @@ final class Desktop {
 
     private func remember(_ card: Card) {
         guard card.parent == nil else { return }
-        memory.keep(Memory.Item(depth: card.goalDepth, offset: card.goalOffset, isByHand: card.isByHand, picture: card.picture), for: card.id)
+        let item = Memory.Item(
+            depth: card.goalDepth, offset: card.goalOffset, isByHand: card.isByHand,
+            slot: card.slot, side: card.side, spot: card.spot, picture: card.picture
+        )
+        memory.keep(item, for: card.id)
     }
 
     /// Copy only the windows that you see as copies. On the glass you see the real

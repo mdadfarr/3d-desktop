@@ -16,6 +16,15 @@ enum Touch {
     case edge(Edges)
 }
 
+/// A place in the room where a window lives when it is not in front.
+struct Spot {
+    var x: Double // cm from the middle of the screen
+    var y: Double
+    var depth: Double
+    /// True when you put it there yourself.
+    var isByHand: Bool
+}
+
 /// One window in the 3D scene: a picture, and its place in the room.
 @MainActor
 final class Card {
@@ -34,6 +43,10 @@ final class Card {
     private(set) var isByHand = false
     /// The side where `Layout` put it: -1 is left, 1 is right, 0 is not decided.
     var side = 0.0
+    /// Which distance `Layout` gave it. It keeps that number until it closes. 0 is none yet.
+    var slot = 0
+    /// Where it was before you brought it to the front. It goes back to the same place.
+    var spot: Spot?
 
     /// 0 is the front window, 1 is the one under it, and so on.
     var order = 0
@@ -148,6 +161,23 @@ final class Card {
         right.jump(to: offset.x)
         down.jump(to: offset.y)
         isByHand = byHand
+        isChanged = true
+    }
+
+    /// Where it is going.
+    var goalSpot: Spot {
+        Spot(x: Double(home.x) + right.goal, y: Double(home.y) + down.goal, depth: goalDepth, isByHand: isByHand)
+    }
+
+    /// Go to a place in the room, slowly.
+    func go(to spot: Spot) {
+        go(depth: spot.depth, offset: CGPoint(x: spot.x - Double(home.x), y: spot.y - Double(home.y)))
+        isByHand = spot.isByHand
+    }
+
+    /// You moved it yourself, so `Layout` must leave it here.
+    func stay() {
+        if goalDepth > 0 { isByHand = true }
     }
 
     /// Stop moving, and be where it was going.
@@ -177,18 +207,26 @@ final class Card {
         back.goal = goal
         isByHand = true
 
+        let new = Card.middle(right: spot.right, down: spot.down, under: mouse, x: oldX, depth: goal, head: head, screen: screen)
+        right.goal = new.x - Double(home.x)
+        down.goal = new.y - Double(home.y)
+    }
+
+    /// Where must the middle of a card be, so that you see this point of it under the mouse?
+    /// `x` is where it is now.
+    private static func middle(
+        right: Double, down: Double, under mouse: CGPoint, x: Double, depth: Double, head: Head, screen: ScreenSize
+    ) -> (x: Double, y: Double) {
         let glass = screen.cm(mouse)
-        var x = oldX
+        var x = x
         var far = 1.0
         // The turn depends on the place, and the place on the turn. A few rounds is enough.
-        for _ in 0..<5 {
-            let turn = Card.turn(x: x, depth: goal)
-            far = (head.z + goal + spot.right * sin(turn)) / head.z
-            x = head.x + (glass.x - head.x) * far - spot.right * cos(turn)
+        for _ in 0..<12 {
+            let turn = Card.turn(x: x, depth: depth)
+            far = (head.z + depth + right * sin(turn)) / head.z
+            x = head.x + (glass.x - head.x) * far - right * cos(turn)
         }
-        let y = head.y + (glass.y - head.y) * far - spot.down
-        right.goal = x - Double(home.x)
-        down.goal = y - Double(home.y)
+        return (x, head.y + (glass.y - head.y) * far - down)
     }
 
     /// A card never gets smaller than 15%, or thinner than 120 points,
@@ -198,24 +236,35 @@ final class Card {
         return Head.normalDistance / smallest - Head.normalDistance
     }
 
-    /// Move the card so that it stays under the mouse. Far cards must travel further.
-    func drag(by delta: CGSize, head: Head, screen: ScreenSize) {
-        isByHand = true
-        let s = Projection.scale(depth: depth, head: head)
+    /// Keep this point of the card under the mouse, also when you move your head.
+    /// Returns how far the card moved, in cm.
+    func hold(right: Double, down: Double, under mouse: CGPoint, head: Head, screen: ScreenSize) -> Double {
+        guard goalDepth > 0 else { return 0 } // it is on its way to the front
+        let old = (x: Double(home.x) + self.right.value, y: Double(home.y) + self.down.value)
+        let new = Card.middle(right: right, down: down, under: mouse, x: old.x, depth: depth, head: head, screen: screen)
+        // Not so far to the side that you can't find it again.
+        let s = Projection.scale(depth: depth, head: Head())
         let lean = 13.0 // you can still see this far past the edge when you lean
         let limitX = (screen.halfWidth + lean - 1) / s - lean
         let limitY = screen.halfHeight / s
-        let cmPerPoint = 1 / (screen.pointsPerCm * s)
-        let x = Double(home.x) + right.value + Double(delta.width) * cmPerPoint
-        let y = Double(home.y) + down.value + Double(delta.height) * cmPerPoint
-        right.jump(to: min(max(x, -limitX), limitX) - Double(home.x))
-        down.jump(to: min(max(y, -limitY), limitY) - Double(home.y))
+        let x = min(max(new.x, -limitX), limitX)
+        let y = min(max(new.y, -limitY), limitY)
+        let moved = hypot(x - old.x, y - old.y)
+        guard moved > 0.0001 else { return 0 }
+        self.right.jump(to: x - Double(home.x))
+        self.down.jump(to: y - Double(home.y))
+        isChanged = true
+        return moved
     }
 
     func goHome() {
+        rememberSpot()
         go(depth: 0, offset: .zero)
         isByHand = false
-        side = 0
+    }
+
+    func rememberSpot() {
+        if goalDepth > 0 { spot = goalSpot }
     }
 
     /// True when the card is exactly over the real window.
@@ -302,9 +351,10 @@ final class Card {
         return Pose(x: x, y: Double(home.y) + down.value, depth: depth, turn: Card.turn(x: x, depth: depth))
     }
 
-    /// Windows at the side turn to face you, like screens around a desk.
+    /// Windows behind the glass turn a little to face you, all by the same 5 degrees.
+    /// Only in the middle of the room it is less, because there it changes from left to right.
     private static func turn(x: Double, depth: Double) -> Double {
-        -min(max(x / 16, -1), 1) * 0.26 * min(1, depth / 14)
+        -tanh(x / 1.5) * 0.09 * min(1, depth / 14)
     }
 
     /// Smaller is nearer. At the same depth, use the real window order.

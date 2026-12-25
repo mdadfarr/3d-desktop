@@ -26,8 +26,8 @@ After you turn one on, quit the terminal and run the command again. Everything s
 | Point at a far window | It lights up |
 | Option + scroll on a window | Push it back or pull it closer, away from your eyes |
 | Drag the edge of a window | Change its size, also when it is far away |
-| Drag a far window | Move it |
-| Click a far window | Bring it to the front |
+| Drag a far window | Move it. Hold it and move your head, and it moves too |
+| Click a far window | Bring it to the front. The old front window goes back to its own place |
 | Control + Option + Q | Quit |
 
 Click the **gear at the top right of the screen** to open the settings:

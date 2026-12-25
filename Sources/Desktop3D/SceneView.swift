@@ -12,6 +12,8 @@ final class SceneView: NSView {
     var glide: Glide
     private(set) var cards: [Card] = []
     var onTick: (() -> Void)?
+    /// Called when the head has its new place, just before the windows move.
+    var onHead: (() -> Void)?
     var wall: Wall? { didSet { framesLeft = 2 } }
     /// False while you are on another macOS desktop.
     var isAwake = true { didSet { framesLeft = 2 } }
@@ -125,6 +127,7 @@ final class SceneView: NSView {
         let before = head
         head = glide.next(after: head, passed: passed)
         if head != before { framesLeft = max(framesLeft, 1) }
+        onHead?()
         pointAt(NSEvent.mouseLocation)
         for card in cards { framesLeft = max(framesLeft, card.step(passed)) }
         for card in cards where card.takeNewPicture() { hasNewPicture = true }

@@ -98,14 +98,22 @@ struct HeadFilter {
     private var y = OneEuro()
     private var gap = OneEuro(calm: 0.25, speedUp: 0.006)
     private var still = StillHead()
-    private var firstLooks: [Sighting] = []
+    /// Where your head is when the view is straight. nil while we look for it.
     private var middle: Sighting?
+    private var lookingSince: Double?
+    private var shown = Head()
+    private var shownBefore = Head() // where the view was when you pressed Recenter
     private var lastTime = 0.0
 
     /// Use where you are now as the new middle.
+    ///
+    /// You look at the button when you press it, and then you look back. That also moves your
+    /// eyes. So the view glides to the middle and waits there for a moment, until you sit
+    /// as you want to sit.
     mutating func recentre() {
-        firstLooks = []
         middle = nil
+        lookingSince = nil
+        shownBefore = shown
     }
 
     mutating func next(_ seen: Sighting, time: Double) -> Head {
@@ -122,25 +130,30 @@ struct HeadFilter {
             y: y.next(seen.y, passed: passed),
             eyeGap: gap.next(seen.eyeGap, passed: passed)
         )
-        let now = still.next(calm, startMove: stillness, time: time, passed: passed)
-
-        guard let middle else {
-            // The average of the first 15 looks is the middle.
-            firstLooks.append(seen)
-            if firstLooks.count == 15 {
-                self.middle = Sighting(
-                    x: firstLooks.map(\.x).reduce(0, +) / 15,
-                    y: firstLooks.map(\.y).reduce(0, +) / 15,
-                    eyeGap: firstLooks.map(\.eyeGap).reduce(0, +) / 15
-                )
+        if let middle {
+            let now = still.next(calm, startMove: stillness, time: time, passed: passed)
+            shown = Head(
+                x: limit((now.x - middle.x) * boost, to: 35),
+                y: limit((now.y - middle.y) * boost, to: 25),
+                z: min(max(Head.normalDistance * middle.eyeGap / now.eyeGap, 35), 90)
+            )
+        } else {
+            let since = lookingSince ?? time
+            lookingSince = since
+            let part = min((time - since) / 0.5, 1)
+            let left = 1 - part * part * (3 - 2 * part) // slow, fast, slow
+            shown = Head(
+                x: shownBefore.x * left,
+                y: shownBefore.y * left,
+                z: Head.normalDistance + (shownBefore.z - Head.normalDistance) * left
+            )
+            if time - since >= 1.2 {
+                // Start again from exactly this position. Then the view can't jump.
+                still = StillHead()
+                middle = still.next(calm, startMove: stillness, time: time, passed: passed)
             }
-            return Head()
         }
-        return Head(
-            x: limit((now.x - middle.x) * boost, to: 35),
-            y: limit((now.y - middle.y) * boost, to: 25),
-            z: min(max(Head.normalDistance * middle.eyeGap / now.eyeGap, 35), 90)
-        )
+        return shown
     }
 
     private func limit(_ value: Double, to most: Double) -> Double {

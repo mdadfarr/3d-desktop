@@ -8,6 +8,9 @@ final class Memory {
         let depth: Double
         let offset: CGPoint
         let isByHand: Bool
+        let slot: Int
+        let side: Double
+        let spot: Spot?
         let picture: CVPixelBuffer?
     }
 
@@ -50,6 +53,7 @@ final class Place {
         controls.ceiling = openArea.minY
         controls.onResized = { [weak desktop] in desktop?.copyAgain($0) }
         controls.onRaise = { WindowRaiser.raise(pid: $0.pid, frame: $0.realFrame) }
+        scene.onHead = { [weak controls] in controls?.follow() }
         scene.onTick = { [weak desktop] in desktop?.tick() }
         cover.ignoresMouseEvents = true // clicks go through to the real apps
     }
@@ -79,6 +83,7 @@ final class Place {
     /// Called when you leave this desktop, and when you come back.
     func setAwake(_ awake: Bool) {
         desktop.setAwake(awake)
+        if !awake { _ = controls.letGo() }
         scene.isAwake = awake
     }
 
