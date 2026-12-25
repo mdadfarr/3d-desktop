@@ -21,6 +21,9 @@ final class Desktop {
     private let memory: Memory
     private(set) var windows: [WindowInfo] = []
     private var above: [CGRect] = [] // menus and panels that are on top of the cover
+    /// All windows of other apps that float on top of the cover, such as the small picture
+    /// that you see after a screenshot.
+    private var floating: Set<CGWindowID> = []
     /// The part of the screen without the menu bar and the Dock.
     private let openArea: CGRect
     /// True when the scene is complete and you may see it.
@@ -270,6 +273,13 @@ final class Desktop {
         let dockLevel = Int(CGWindowLevelForKey(.dockWindow))
         let me = ProcessInfo.processInfo.processIdentifier
         let screenArea = scene.screen.points.width * scene.screen.points.height
+        if let cover, let id = CGWindowID(exactly: cover.windowNumber), let place = all.firstIndex(where: { $0.id == id }) {
+            floating = Set(all[..<place].filter {
+                $0.level > 0 && $0.pid != me && $0.owner != "Dock" && $0.owner != "Window Server"
+            }.map(\.id))
+        } else {
+            floating = []
+        }
         above = all.filter {
             // Some system windows are invisible and as big as the screen. Skip those.
             $0.level > NSWindow.Level.floating.rawValue
@@ -293,6 +303,10 @@ final class Desktop {
             refresh(all)
         }
         if above.contains(where: { $0.contains(point) }) { return false }
+        // A floating window can be bigger than what you see of it, so its frame says nothing.
+        // Ask macOS which window would get the click.
+        if !floating.isEmpty, let target = WindowList.clickTarget(at: point, screen: scene.screen),
+           floating.contains(target) { return false }
         return !fresh || !Dock.takes(point)
     }
 
