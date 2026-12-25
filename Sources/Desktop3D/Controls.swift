@@ -31,12 +31,16 @@ final class Controls {
     private var lastPoint = CGPoint.zero
     private var travelled = 0.0
     private var kept = false
+    /// The mouse went down on the wallpaper, not on a window.
+    private var isOnWallpaper = false
     /// Windows can't go higher than the menu bar.
     var ceiling: CGFloat = 0
     /// The real window that a click at this point would reach.
     var realWindow: ((CGPoint) -> CGWindowID?)?
     /// Called when a card's real window must come to the front.
     var onRaise: ((Card) -> Void)?
+    /// Called when you click the wallpaper.
+    var onWallpaper: (() -> Void)?
     /// Called when you let go of the edge of a window.
     var onResized: ((Card) -> Void)?
 
@@ -79,10 +83,12 @@ final class Controls {
         endResize()
         kept = false
         hold = nil
+        isOnWallpaper = false
         return false
     }
 
     func mouseDown(at point: CGPoint) -> Bool {
+        isOnWallpaper = false
         if let grip = scene.grip(at: point) {
             // Just outside the front window, macOS may do it itself. That is the smoothest.
             if grip.card.isHidden && WindowList.clickTarget(at: point, screen: scene.screen) == grip.card.id { return letGo() }
@@ -95,6 +101,8 @@ final class Controls {
         if let card = scene.card(at: point)?.root {
             let spot = card.place.spot(under: point, head: scene.head, screen: scene.screen)
             hold = Hold(card: card, spot: spot, since: CACurrentMediaTime())
+        } else {
+            isOnWallpaper = true
         }
         lastPoint = point
         travelled = 0
@@ -141,6 +149,9 @@ final class Controls {
             bringForward(clicked)
             raise(clicked)
         }
+        // A drag over the wallpaper is not a click.
+        if isOnWallpaper && travelled <= 4 { onWallpaper?() }
+        isOnWallpaper = false
         hold = nil
         return kept
     }

@@ -12,7 +12,6 @@ final class SettingsPanel {
     // Above everything in the scene.
     private let button = GlassWindow(level: .statusBar)
     private let panel = GlassWindow(level: .statusBar)
-    private var outsideClicks: Any?
 
     init(settings: AppSettings, screen: NSScreen) {
         self.settings = settings
@@ -27,11 +26,19 @@ final class SettingsPanel {
         button.orderFrontRegardless()
 
         panel.show(ClickableHostingView(rootView: SettingsView(settings: settings)))
+    }
 
-        // A click anywhere else closes the settings.
-        outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { () -> Void in self?.close() }
+    /// True when the last click closed the settings. Then it must not do anything else.
+    private(set) var closedByClick = false
+
+    /// Called for every click on the screen. A click anywhere else closes the settings.
+    func clicked(at point: CGPoint) {
+        let place = CGPoint(x: point.x, y: screen.frame.height - point.y)
+        let isOurs = [button, panel].contains {
+            $0.frame.insetBy(dx: SettingsPanel.edge, dy: SettingsPanel.edge).contains(place)
         }
+        closedByClick = settings.isOpen && !isOurs
+        if closedByClick { close() }
     }
 
     private func toggle() {
@@ -83,7 +90,7 @@ final class SettingsPanel {
         fade(to: 1)
     }
 
-    private func close() {
+    func close() {
         guard settings.isOpen else { return }
         settings.isOpen = false
         fade(to: 0)
@@ -140,7 +147,8 @@ private final class GearView: NSHostingView<GearButton> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        super.hitTest(point) == nil ? nil : self
+        let spot = convert(point, from: superview)
+        return bounds.insetBy(dx: SettingsPanel.edge, dy: SettingsPanel.edge).contains(spot) ? self : nil
     }
 
     override func mouseDown(with event: NSEvent) {

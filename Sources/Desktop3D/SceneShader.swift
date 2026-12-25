@@ -10,7 +10,7 @@ using namespace metal;
 struct Scene {
     float4 eye;    // x, y, distance to the screen
     float4 size;   // half the width and height of the screen, then its pixels
-    uint4 count;   // windows, wallpaper pictures
+    uint4 count;   // windows, wallpaper pictures, 1 when the wallpaper is a room
 };
 struct Window {
     float4 place;  // x, y, depth, how round the corners are
@@ -35,6 +35,49 @@ static float3 hit(float2 glass, float3 eye, float3 middle, float2 turn) {
     float d = turn.x * eye.z - a * turn.y;
     float away = (turn.x * f - e * turn.y) / d;
     return float3((a * f - eye.z * e) / d, eye.y + (glass.y - eye.y) * away - middle.y, away);
+}
+
+// A room behind the glass, made from one flat picture. The picture hangs on the back wall,
+// and the other 4 walls get a soft reflection of it.
+// room: how deep it is, half the width and height of the back wall, how open it is (0...1)
+static half3 paintRoom(float2 glass, float3 eye, float2 size, float4 room, float pixel,
+                       texture2d<half> sharp, texture2d<half> blurred) {
+    constexpr sampler soft(filter::linear, address::clamp_to_edge);
+    float2 go = (glass - eye.xy) / eye.z; // how far the line moves sideways for every cm deeper
+    float2 atBack = glass + go * room.x;
+    float inside = min(room.y - abs(atBack.x), room.z - abs(atBack.y));
+    float isBack = saturate(0.51 + inside / (pixel * (1.0 + room.x / eye.z)));
+
+    half3 back = half3(0.0);
+    if (isBack > 0.0) {
+        back = sharp.sample(soft, atBack / room.yz * 0.5 + 0.5).rgb;
+        // A bit darker in the corners, like in a real room.
+        back = back * half(1.0 - 0.32 * room.w * exp(-max(inside, 0.0) / 1.6));
+        if (isBack == 1.0) { return back; }
+    }
+
+    // How deep is the line when it hits the wall next to it, and the floor or ceiling?
+    float2 grow = (room.yz - size) / max(room.x, 0.01);
+    float2 side = float2(go.x < 0.0 ? -1.0 : 1.0, go.y < 0.0 ? -1.0 : 1.0);
+    float2 toward = max(abs(go) - grow, float2(0.00001));
+    float2 reach = (size - side * glass) / toward;
+    bool isSide = reach.x < reach.y;
+    float deep = min(reach.x, reach.y);
+    float2 spot = (glass + go * deep) / (size + grow * deep) * 0.5 + 0.5;
+    float part = saturate(1.0 - deep / max(room.x, 0.01)); // 0 at the back wall, 1 at the glass
+    float shade = 0.72;
+    if (isSide) {
+        spot.x = side.x > 0.0 ? 1.0 - part * 0.35 : part * 0.35;
+    } else {
+        spot.y = side.y > 0.0 ? 1.0 - part * 0.35 : part * 0.35;
+        shade = side.y > 0.0 ? 0.86 : 0.58; // the floor gets more light than the ceiling
+    }
+    // The picture is like a big lamp: near it, the walls are brighter.
+    shade *= (0.66 + 0.34 * exp(-part * 2.0)) * (1.0 - 0.28 * exp(-part * 16.0));
+    // Like a polished wall: the reflection is clear where it touches the picture, and then blurs.
+    half3 wall = mix(blurred.sample(soft, spot).rgb, sharp.sample(soft, spot).rgb, half(0.55 * exp(-part * 5.0)));
+    wall = wall * half(shade);
+    return mix(wall, back, half(isBack));
 }
 
 fragment half4 sceneFragment(Corner corner [[stage_in]],
@@ -83,6 +126,11 @@ fragment half4 sceneFragment(Corner corner [[stage_in]],
                 light *= 1.0 - window.look.w * fall.x * fall.y;
             }
         }
+    }
+
+    if (scene.count.z > 0) {
+        color += half(left * light) * paintRoom(glass, eye, scene.size.xy, walls[0], pixel, layers[0], layers[1]);
+        return half4(color, 1.0);
     }
 
     // The wallpaper, also from near to far.

@@ -29,6 +29,8 @@ final class Desktop {
     var onFront: (([CGRect]) -> Void)?
     /// False while you are on another macOS desktop.
     private var isAwake = true
+    /// True while the scene is closing. Then leave the windows alone.
+    private var isLeaving = false
     private var slidingSince: Double?
     private var isLooking = false
     private var changes = 0
@@ -60,6 +62,7 @@ final class Desktop {
     func tick() {
         guard isAwake else { return }
         let now = CACurrentMediaTime()
+        if isLeaving { return updateStreams(now) }
         if NSEvent.pressedMouseButtons != 0 { stir() }
         if now - lastRefresh > (now < busyUntil ? 0.03 : 0.12) && !isLooking {
             lastRefresh = now
@@ -70,7 +73,7 @@ final class Desktop {
                 DispatchQueue.main.async {
                     self.isLooking = false
                     // If we changed something in the meantime, this list is too old.
-                    if self.isAwake && self.changes == before { self.refresh(all) }
+                    if self.isAwake && !self.isLeaving && self.changes == before { self.refresh(all) }
                 }
             }
         }
@@ -104,11 +107,18 @@ final class Desktop {
         }
     }
 
-    /// Called when the scene closes. Remember where everything was.
+    /// The closing starts. Remember where everything was, before the windows fly back.
+    func leave() {
+        guard !isLeaving else { return }
+        for card in scene.cards { remember(card) }
+        isLeaving = true
+    }
+
+    /// Called when the scene is gone.
     func stop() {
+        leave()
         isAwake = false
         changes += 1
-        for card in scene.cards { remember(card) }
         stopStreams()
     }
 
@@ -375,6 +385,13 @@ final class Desktop {
         stream.start()
     }
 
+    /// You clicked the wallpaper.
+    func sendBack() {
+        Layout.sendBack(scene.cards, screen: scene.screen)
+        stir()
+        lastRefresh = 0 // look at the next screen refresh
+    }
+
     /// The window has a new size, so start a new copy when its app is ready.
     func copyAgain(_ card: Card) {
         streams.removeValue(forKey: card.id)?.stop()
@@ -401,14 +418,14 @@ final class Desktop {
     private func pixels(of card: Card) -> CGSize {
         // Far windows look small, so a smaller copy is enough. Use only 8 steps, so the size
         // doesn't change all the time.
-        let shown = scene.isOpening ? 1 : Head.normalDistance / (Head.normalDistance + card.goalDepth)
+        let shown = scene.isOpening || scene.isClosing ? 1 : Head.normalDistance / (Head.normalDistance + card.goalDepth)
         let part = min(1, (shown * 1.1 * 8).rounded(.up) / 8)
         return CGSize(width: card.size.width * pixelsPerPoint * part, height: card.size.height * pixelsPerPoint * part)
     }
 
     private func rate(of card: Card) -> Int32 {
         // Far windows are small, so you won't notice fewer copies per second.
-        if card.isPointedAt { return 15 }
+        if card.isPointedAt || scene.isClosing { return 15 }
         switch card.goalDepth {
         case 0: return 30
         case ..<20: return 15

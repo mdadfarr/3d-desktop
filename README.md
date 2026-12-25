@@ -27,13 +27,14 @@ After you turn one on, quit the terminal and run the command again. Everything s
 | Option + scroll on a window | Push it back or pull it closer, away from your eyes |
 | Drag the edge of a window | Change its size, also when it is far away |
 | Drag a far window | Move it. Hold it and move your head, and it moves too |
-| Click a far window | Bring it to the front. The old front window goes back to its own place |
+| Click a far window | Bring it to the front. You can bring up as many as you want |
+| Click the wallpaper | All windows in front go back to their places in the room |
 | Control + Option + Q | Quit |
 
 Click the **round button with the gear** to open the settings. It starts at the top right of the screen, and you can drag it anywhere:
 
-- **The switch at the top** turns the 3D view on and off. When it is off, the camera is off too. When you turn it on, you see the opening again
-- **Wallpaper:** choose a 3D wallpaper, or add your own
+- **The switch at the top** turns the 3D view on and off. When it is off, the camera is off too. When you turn it on, your desktop opens up into a room. When you turn it off, it closes again
+- **Wallpaper:** choose a 3D wallpaper, or add your own. **My Mac wallpaper** turns your normal wallpaper into a room
 - **Head Movement:** how much you see when you lean
 - **Window Depth:** how far apart the windows are
 - **Stillness:** how far your head must move before the view moves

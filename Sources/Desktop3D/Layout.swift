@@ -2,13 +2,17 @@ import AppKit
 
 /// Decides where the windows behind the front one live.
 ///
-/// Every window has its own place in the room, like things on a desk. When you click a
-/// window, it comes to the front, and the old front window goes back to its own place. All
-/// others stay where they are. A window only moves when the front window hides it completely.
+/// Every window has its own place in the room, like things on a desk. When you click windows,
+/// they come to the front and stay there, as many as you want. When you click the wallpaper,
+/// they all go back to their places.
 @MainActor
 enum Layout {
     /// How far apart the windows are. 1 is normal.
     static var spacing = 1.0
+    /// True when your own wallpaper hangs on the back wall of a room.
+    static var isInRoom = false
+    /// How far away that wall is, in cm. The windows stay in front of it.
+    static var roomDepth: Double { 60 * max(1, spacing) }
     /// How much a window moves on the screen when your head moves 1 cm. The steps between
     /// them are the same, so no window suddenly moves much more than the one next to it.
     /// The first 5 are for the windows that are open at the start. The others fit in between.
@@ -19,32 +23,35 @@ enum Layout {
         guard let first = windows.first else { return }
         let front = first.goalDepth == 0 ? box(first.goalSpot, first, screen) : nil
 
-        // Is it next to the front window, not under it? Then it can stay on the glass.
-        var onGlass: [Card] = []
-        var behind: [Card] = []
-        for card in windows {
-            if card.goalDepth == 0 && !onGlass.contains(where: { covers($0, card) }) {
-                onGlass.append(card)
-            } else if !card.isByHand {
-                behind.append(card)
-            }
-        }
+        let behind = windows.filter { $0.goalDepth > 0 && !$0.isByHand }
         // The front window gets a number too, so it knows where to go later.
         let isStart = windows.allSatisfy { $0.slot == 0 }
         for card in windows where card.slot == 0 { card.slot = freeSlot(windows, isStart: isStart) }
 
         // From near to far, because far windows must look out from behind near ones.
         for card in behind.sorted(by: { depth(of: $0) < depth(of: $1) }) {
-            let isBack = card.goalDepth > 0
-            let old: Spot? = isBack ? card.goalSpot : card.spot
-            if let old, isGood(old, for: card), isSeen(box(old, card, screen), front, screen) {
-                if !isBack { card.go(to: old) }
-                continue
-            }
+            let old = card.goalSpot
+            if isGood(old, for: card) && isSeen(box(old, card, screen), front, screen) { continue }
             let new = find(for: card, among: behind, front, screen)
             // Moving it is no use when you still can't see it.
-            if isBack && isGood(card.goalSpot, for: card) && !isSeen(box(new, card, screen), front, screen) { continue }
+            if isGood(old, for: card) && !isSeen(box(new, card, screen), front, screen) { continue }
             card.go(to: new)
+        }
+    }
+
+    /// You clicked the wallpaper: everything on the glass goes back to its own place in the room.
+    static func sendBack(_ cards: [Card], screen: ScreenSize) {
+        let windows = cards.filter { $0.parent == nil }
+        let isStart = windows.allSatisfy { $0.slot == 0 }
+        for card in windows where card.slot == 0 { card.slot = freeSlot(windows, isStart: isStart) }
+        for card in windows where card.goalDepth == 0 {
+            card.wantsRaise = false
+            if let old = card.spot, isGood(old, for: card), isSeen(box(old, card, screen), nil, screen) {
+                card.go(to: old)
+            } else {
+                // It was in front from the start, so it has never been in the room before.
+                card.go(to: find(for: card, among: windows, nil, screen))
+            }
         }
     }
 
@@ -123,14 +130,5 @@ enum Layout {
         guard let front else { return true }
         return part.minX < front.minX - 0.5 || part.maxX > front.maxX + 0.5
             || part.minY < front.minY - 0.5 || part.maxY > front.maxY + 0.5
-    }
-
-    /// True when the front card would hide a part of the other one. A small window of the
-    /// same app doesn't count, because it may be a dialog.
-    private static func covers(_ front: Card, _ other: Card) -> Bool {
-        guard front.realFrame.intersects(other.realFrame) else { return false }
-        let small = min(front.size.width * front.size.height, other.size.width * other.size.height)
-        let big = max(front.size.width * front.size.height, other.size.width * other.size.height)
-        return front.pid != other.pid || small > big * 0.5
     }
 }

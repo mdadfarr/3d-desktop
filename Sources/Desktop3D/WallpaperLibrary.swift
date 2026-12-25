@@ -5,7 +5,7 @@ import ImageIO
 /// last one is the nearest. All except the first need see-through parts.
 @MainActor
 enum WallpaperLibrary {
-    /// The choice that shows your normal Mac wallpaper, far away.
+    /// The choice that turns your own Mac wallpaper into a room.
     static let macWallpaper = "My Mac wallpaper"
     static let standard = "Mountains"
 

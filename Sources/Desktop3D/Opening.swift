@@ -37,3 +37,31 @@ struct Opening {
         return -10.5 * sin(2 * .pi * part) * sin(.pi * part)
     }
 }
+
+/// The opening in reverse, and a bit faster. The windows fly back to their real places, and
+/// the room gets flat again. Then it looks the same as your real desktop, so the scene can go.
+struct Closing {
+    static let fade = 0.3
+    static let between = 0.1
+    static let pace = 6.0
+
+    private var time = 0.0
+    private let length: Double
+    private let start: Double
+
+    /// `start` is how open the room is now. It can be less than 1, if it was still opening.
+    init(windows: Int, start: Double) {
+        self.start = start
+        length = Double(windows) * Closing.between + 1.6
+    }
+
+    mutating func step(_ passed: Double) { time += passed }
+
+    var isOver: Bool { time > length }
+
+    /// 1 is a room, 0 is flat.
+    var open: Double {
+        let part = min(max((time - 0.1) / 1.4, 0), 1)
+        return start * (1 - part * part * part * (part * (part * 6 - 15) + 10)) // slow, fast, slow
+    }
+}

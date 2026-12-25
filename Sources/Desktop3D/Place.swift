@@ -82,6 +82,32 @@ final class Place {
         }
     }
 
+    /// Play the opening backwards, and then close.
+    func leave(then done: @escaping () -> Void) {
+        _ = controls.letGo()
+        guard desktop.isReady, cover.isOnActiveSpace, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            close()
+            return done()
+        }
+        desktop.leave()
+        scene.playClosing { [weak self] in
+            guard let self else { return done() }
+            self.fadeOut()
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64((Closing.fade + 0.05) * 1_000_000_000))
+                self.close()
+                done()
+            }
+        }
+    }
+
+    private func fadeOut() {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Closing.fade
+            cover.animator().alphaValue = 0
+        }
+    }
+
     /// Called when you leave this desktop, and when you come back.
     func setAwake(_ awake: Bool) {
         desktop.setAwake(awake)

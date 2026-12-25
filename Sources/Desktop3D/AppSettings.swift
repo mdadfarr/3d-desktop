@@ -1,4 +1,5 @@
 import Combine
+import CoreGraphics
 import Foundation
 
 /// Everything you can change. It is saved, so it is the same next time.
@@ -19,6 +20,10 @@ final class AppSettings: ObservableObject {
     @Published var isOpen = false
     /// How smooth it is now, such as "60 fps".
     @Published var speed = ""
+    /// A small picture of your own Mac wallpaper, as it is now.
+    @Published var macPicture: CGImage?
+    /// Called when you press "Quit".
+    var quit: () -> Void = {}
     /// Called when you press "Use This as the Middle".
     var recentre: () -> Void = {}
 

@@ -13,6 +13,10 @@ final class SceneView: NSView {
     private var opening: Opening?
     /// True until the opening is over. The copies are then as sharp as the real windows.
     private(set) var isOpening: Bool
+    private var closing: Closing?
+    private var whenClosed: (() -> Void)?
+    /// True from the start of the closing. The scene never comes back after that.
+    var isClosing: Bool { closing != nil }
     /// Set the newest position from the camera here. The drawn head glides to it.
     var glide: Glide
     private(set) var cards: [Card] = []
@@ -113,7 +117,7 @@ final class SceneView: NSView {
 
     /// The window under the mouse lights up, and its outline too when you can grab the edge.
     private func pointAt(_ mouse: CGPoint) {
-        guard NSEvent.pressedMouseButtons == 0 else { return }
+        guard NSEvent.pressedMouseButtons == 0 && !isClosing else { return }
         let point = CGPoint(x: mouse.x, y: screen.points.height - mouse.y)
         let held = grip(at: point)?.card
         let found = held ?? card(at: point)
@@ -132,6 +136,34 @@ final class SceneView: NSView {
         }
         opening = Opening(windows: flying.count)
         redraw()
+    }
+
+    /// Fly every window back to its real place, the front ones first.
+    func playClosing(then done: @escaping () -> Void) {
+        let flying = cards.filter { $0.parent == nil && $0.goalDepth > 0 }.sorted { $0.order < $1.order }
+        for (place, card) in flying.enumerated() {
+            card.flyToGlass(after: Double(place) * Closing.between)
+        }
+        for card in cards {
+            card.isPointedAt = false
+            card.isGripped = false
+        }
+        closing = Closing(windows: flying.count, start: opening?.open ?? 1)
+        opening = nil
+        isOpening = false
+        whenClosed = done
+        redraw()
+    }
+
+    private func stepClosing(_ passed: Double) {
+        guard closing != nil else { return }
+        closing?.step(passed)
+        framesLeft = max(framesLeft, 1)
+        guard closing?.isOver == true, let done = whenClosed else { return }
+        whenClosed = nil
+        for card in cards { card.finish() }
+        framesLeft = 2
+        done()
     }
 
     private func stepOpening(_ passed: Double) {
@@ -155,9 +187,15 @@ final class SceneView: NSView {
 
         let before = head
         stepOpening(passed)
+        stepClosing(passed)
         ownHead = glide.next(after: ownHead, passed: passed)
         head = ownHead
         head.x += opening?.lean ?? 0
+        if let closing {
+            // Look from the middle again. Flat things look the same from everywhere.
+            head.x *= closing.open
+            head.y *= closing.open
+        }
         if head != before { framesLeft = max(framesLeft, 1) }
         onHead?()
         pointAt(NSEvent.mouseLocation)
@@ -188,11 +226,12 @@ final class SceneView: NSView {
         var seen = (cards + fading).sorted { $0.farness < $1.farness }
         if seen.count > Renderer.mostWindows { seen.removeLast(seen.count - Renderer.mostWindows) }
         let pixels = metal.drawableSize
-        let open = opening?.open ?? 1
+        let open = closing?.open ?? opening?.open ?? 1
+        let isRoom = wall?.isRoom == true
         let scene = SceneNumbers(
             eye: SIMD4(Float(head.x), Float(head.y), Float(head.z), 0),
             size: SIMD4(Float(screen.halfWidth), Float(screen.halfHeight), Float(pixels.width), Float(pixels.height)),
-            count: SIMD4(UInt32(seen.count), UInt32(wall?.layers.count ?? 0), 0, 0)
+            count: SIMD4(UInt32(seen.count), UInt32(isRoom ? 0 : wall?.layers.count ?? 0), isRoom ? 1 : 0, 0)
         )
         let isDrawn = Renderer.shared.draw(
             on: metal,
@@ -200,7 +239,7 @@ final class SceneView: NSView {
             windows: seen.map { $0.numbers(on: screen, head: head, shadows: 0.4 + 0.6 * open) },
             pictures: seen.map { $0.texture },
             wall: wall,
-            map: wall?.map(head: head, screen: screen, closer: 45 * (1 - open)) ?? []
+            map: wall?.map(head: head, screen: screen, open: open, roomDepth: Layout.roomDepth) ?? []
         ) { [weak self] time in
             SpeedMeter.shared.chip(time)
             DispatchQueue.main.async { [weak self] in

@@ -21,9 +21,44 @@ final class Wall: @unchecked Sendable {
 
     /// From near to far.
     let layers: [Layer]
+    /// True for a room made from one flat picture. It has 2 layers: the picture, and a blurred copy.
+    let isRoom: Bool
 
-    private init(layers: [Layer]) {
+    private init(layers: [Layer], isRoom: Bool = false) {
         self.layers = layers
+        self.isRoom = isRoom
+    }
+
+    /// Hang one flat picture on the back wall of a room. `pixels` is the size of the screen.
+    /// This takes a moment, so don't do it on the main thread.
+    static func room(from picture: CGImage, pixels: CGSize) -> Wall? {
+        // Fill the screen and cut off the rest, like macOS does.
+        let width = CGFloat(picture.width), height = CGFloat(picture.height)
+        let fill = min(width / pixels.width, height / pixels.height)
+        let part = CGRect(
+            x: ((width - pixels.width * fill) / 2).rounded(), y: ((height - pixels.height * fill) / 2).rounded(),
+            width: (pixels.width * fill).rounded(), height: (pixels.height * fill).rounded()
+        )
+        guard let cut = picture.cropping(to: part),
+              let sharp = makeCanvas(Int(pixels.width), Int(pixels.height)),
+              // Make it very small and then bigger again. That blurs it.
+              let tiny = makeCanvas(40, 26), let blurred = makeCanvas(256, 166) else { return nil }
+        paint(cut, on: sharp)
+        paint(cut, on: tiny)
+        guard let small = tiny.makeImage() else { return nil }
+        paint(small, on: blurred, extra: 0.02) // the outer edge can be see-through, so leave it out
+        let layers = [sharp, blurred].compactMap { canvas in
+            upload(canvas, top: 0, bottom: canvas.height).map {
+                Layer(texture: $0, width: Double(canvas.width), height: Double(canvas.height), top: 0, bottom: Double(canvas.height), slide: 0)
+            }
+        }
+        return layers.count == 2 ? Wall(layers: layers, isRoom: true) : nil
+    }
+
+    private static func paint(_ picture: CGImage, on canvas: CGContext, extra: CGFloat = 0) {
+        let all = CGRect(x: 0, y: 0, width: canvas.width, height: canvas.height)
+        canvas.interpolationQuality = .high
+        canvas.draw(picture, in: all.insetBy(dx: -all.width * extra, dy: -all.height * extra))
     }
 
     /// This takes a moment, so don't do it on the main thread. `files` go from far to near.
@@ -56,8 +91,17 @@ final class Wall: @unchecked Sendable {
 
     /// For every picture: which part of it is at which point of the screen.
     /// part = point (in cm) * the first 2 numbers + the last 2 numbers
-    /// `closer` is how much closer the whole wallpaper is than normal, in cm.
-    func map(head: Head, screen: ScreenSize, closer: Double) -> [SIMD4<Float>] {
+    /// `open` is 0 for flat, at the start of the opening, and 1 for a room.
+    ///
+    /// For a room, it is: how deep, half the width and height of the back wall, and `open`.
+    func map(head: Head, screen: ScreenSize, open: Double, roomDepth: Double) -> [SIMD4<Float>] {
+        if isRoom {
+            let depth = roomDepth * open
+            // You see the back wall at 80% of the screen. When it is flat, it fills the screen.
+            let size = (1 - 0.2 * open) * (Head.normalDistance + depth) / Head.normalDistance
+            return [SIMD4<Float>(Float(depth), Float(screen.halfWidth * size), Float(screen.halfHeight * size), Float(open))]
+        }
+        let closer = 45 * (1 - open) // how much closer everything is than normal, in cm
         let wide = screen.halfWidth * 2, high = screen.halfHeight * 2
         return layers.map { layer -> SIMD4<Float> in
             let depth = Head.normalDistance * layer.slide / (1 - layer.slide)

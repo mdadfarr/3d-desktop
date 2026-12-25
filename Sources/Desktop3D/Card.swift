@@ -190,6 +190,13 @@ final class Card {
         setPace(Opening.pace)
     }
 
+    /// For the closing: go back to your real place, a bit later.
+    func flyToGlass(after seconds: Double) {
+        go(depth: 0, offset: .zero)
+        wait = seconds
+        setPace(Closing.pace)
+    }
+
     func setPace(_ strength: Double) {
         right.strength = strength
         down.strength = strength
@@ -249,7 +256,9 @@ final class Card {
     /// so you can always point at it and pull it back.
     private var deepest: Double {
         let smallest = min(1, max(0.15, 120 / size.width))
-        return Head.normalDistance / smallest - Head.normalDistance
+        let limit = Head.normalDistance / smallest - Head.normalDistance
+        // In a room, a window can't go through the back wall.
+        return Layout.isInRoom ? min(limit, Layout.roomDepth - 3) : limit
     }
 
     /// Keep this point of the card under the mouse, also when you move your head.
@@ -342,6 +351,9 @@ final class Card {
                 waited += passed
                 return false
             }
+            // The real window is still in front. When more windows leave, they all wait for the
+            // slowest one, and then go together.
+            if isCovered { return false }
             ready += passed
             if ready < 0.08 { return false }
         } else {

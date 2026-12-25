@@ -10,6 +10,9 @@ final class EventTap: @unchecked Sendable {
         didSet { change { $0.isIdle = place == nil } }
     }
 
+    /// Called for every click, also when we keep it. The point is measured from the top left corner.
+    @MainActor var onClick: ((CGPoint) -> Void)?
+
     private struct State {
         var isIdle = true
         var front: [CGRect] = []
@@ -75,6 +78,9 @@ final class EventTap: @unchecked Sendable {
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
         let point = event.location
         let now = change { $0 }
+        if type == .leftMouseDown || type == .rightMouseDown {
+            DispatchQueue.main.async { self.onClick?(point) }
+        }
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let clicks { CGEvent.tapEnable(tap: clicks, enable: true) }

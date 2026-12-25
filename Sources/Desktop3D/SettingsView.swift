@@ -49,7 +49,8 @@ struct SettingsView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(wallpapers, id: \.self) { name in
-                        WallpaperTile(name: name, picture: previews[name], isChosen: settings.wallpaper == name) {
+                        let isMac = name == WallpaperLibrary.macWallpaper
+                        WallpaperTile(name: name, picture: isMac ? settings.macPicture : previews[name], isChosen: settings.wallpaper == name) {
                             settings.wallpaper = name
                         }
                     }
@@ -85,7 +86,7 @@ struct SettingsView: View {
             Button { settings.recentre() } label: { Label("Recenter", systemImage: "scope") }
                 .help("Use where your head is now as the middle")
             Spacer()
-            Button { NSApp.terminate(nil) } label: { Label("Quit", systemImage: "power") }
+            Button { settings.quit() } label: { Label("Quit", systemImage: "power") }
                 .help("Control + Option + Q")
         }
         .buttonStyle(.bordered)
@@ -97,7 +98,7 @@ struct SettingsView: View {
     private func loadPreviews() async {
         wallpapers = WallpaperLibrary.names()
         guard settings.isOpen else { return }
-        for name in wallpapers where previews[name] == nil {
+        for name in wallpapers where previews[name] == nil && name != WallpaperLibrary.macWallpaper {
             let files = WallpaperLibrary.files(of: name)
             previews[name] = await Task.detached(priority: .utility) { WallpaperLibrary.preview(of: files) }.value
         }
@@ -180,27 +181,29 @@ private struct AddTile: View {
 
 /// The round button that opens the settings. It is always there, so it only looks like
 /// glass. Real glass would have to be drawn again for every movement behind it.
+/// This is only the picture. `GearView` handles the mouse, so a drag is never also a click.
 struct GearButton: View {
     let press: () -> Void
 
     var body: some View {
-        Button(action: press) {
-            Image(systemName: "gearshape.fill")
-                .font(.system(size: 17, weight: .medium))
-                .frame(width: 42, height: 42)
-                .foregroundStyle(.white)
-                .background(Color.black.opacity(0.32), in: Circle())
-                .overlay {
-                    Circle().strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.1)], startPoint: .top, endPoint: .bottom),
-                        lineWidth: 1
-                    )
-                }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help("Click for the settings, drag to move")
-        .padding(SettingsPanel.edge)
+        Image(systemName: "gearshape.fill")
+            .font(.system(size: 17, weight: .medium))
+            .frame(width: 42, height: 42)
+            .foregroundStyle(.white)
+            .background(Color.black.opacity(0.32), in: Circle())
+            .overlay {
+                Circle().strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.1)], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 1
+                )
+            }
+            .contentShape(Circle())
+            .help("Click for the settings, drag to move")
+            // For people who use the Mac without a mouse.
+            .accessibilityLabel("3D Desktop settings")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { press() }
+            .padding(SettingsPanel.edge)
     }
 }
 

@@ -12,6 +12,8 @@ final class Places: NSObject {
     private var wantsOpening = true
     private(set) var all: [Place] = []
     private var current: Place?
+    /// The scene that is closing now.
+    private var leaving: Place?
     private var isPaused = false
     private var visits = 0
 
@@ -27,15 +29,26 @@ final class Places: NSObject {
         settle()
     }
 
-    func pause(_ paused: Bool) {
+    /// `done` is called when the scene is gone.
+    func pause(_ paused: Bool, then done: @escaping () -> Void = {}) {
         isPaused = paused
-        if paused {
-            all.forEach { $0.close() }
-            all = []
-            use(nil)
-        } else {
+        leaving?.close() // you changed your mind before it was closed
+        leaving = nil
+        guard paused else {
             wantsOpening = true
-            settle()
+            return settle()
+        }
+        // You only see one of them, so close the others at once.
+        let last = current
+        for place in all where place !== last { place.close() }
+        all = []
+        current = nil
+        onArrive?(nil)
+        guard let last else { return done() }
+        leaving = last
+        last.leave { [weak self] in
+            if self?.leaving === last { self?.leaving = nil }
+            done()
         }
     }
 
