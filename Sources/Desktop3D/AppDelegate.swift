@@ -5,6 +5,7 @@ import QuartzCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let tracker = HeadTracker()
+    private var hasCamera = false
     private var filter = HeadFilter()
     private var head = Head()
     private var lastSeen = 0.0
@@ -42,12 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         tap.onClick = { [weak self] in self?.panel?.clicked(at: $0) }
         self.places = places
+        tracker.onSighting = { [weak self] in self?.moveHead($0, time: $1) }
         addSettings()
         places.start()
         if !settings.hasSeenTutorial { tutorial?.start() }
 
-        tracker.onSighting = { [weak self] in self?.moveHead($0, time: $1) }
-        tracker.start { print($0) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [settings] _ in
             let speed = SpeedMeter.shared.report()
             MainActor.assumeIsolated {
@@ -152,6 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.places?.all.forEach { $0.scene.redraw() }
         }.store(in: &watching)
         settings.$wallpaper.sink { [weak self] in self?.loadWall($0) }.store(in: &watching)
+        settings.$is3D.sink { [weak self] in self?.change(is3D: $0) }.store(in: &watching)
         settings.$paused.dropFirst().sink { [weak self] in self?.pause($0) }.store(in: &watching)
         settings.$isOpen.sink { [weak self] isOpen in
             guard isOpen else { return }
@@ -162,9 +163,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tutorial = Tutorial(settings: settings, screen: screen) { [tap] in tap.place }
     }
 
+    /// In 3D, the view moves with your head. In the flat mode it stays still, so it needs no camera.
+    private func change(is3D: Bool) {
+        let rooms = places?.all ?? []
+        Layout.change(is3D: is3D, atOnce: rooms.isEmpty)
+        useCamera(is3D && !settings.paused)
+        head = Head()
+        filter.restart()
+        for room in rooms {
+            room.scene.glide.go(to: head, over: 0.5)
+            room.desktop.stayInView()
+        }
+    }
+
+    /// macOS asks for the camera the first time that it is needed, so never in the flat mode.
+    private func useCamera(_ on: Bool) {
+        if on && !hasCamera {
+            hasCamera = true
+            tracker.start { print($0) }
+        }
+        tracker.turn(on: on)
+    }
+
     /// Off means really off: no scene, and no camera.
     private func pause(_ paused: Bool) {
-        tracker.turn(on: !paused)
+        useCamera(!paused && settings.is3D)
         if paused { tutorial?.stop() }
         head = Head()
         filter.restart()
@@ -177,7 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func moveHead(_ seen: Sighting?, time: Double) {
-        guard let seen else { return } // no face: keep the last position
+        guard let seen, settings.is3D else { return } // no face: keep the last position
         head = filter.next(seen, time: time)
         tutorial?.see(head)
         for place in places?.all ?? [] { place.scene.glide.aim(at: head, passed: time - lastSeen) }

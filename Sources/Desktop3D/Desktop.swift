@@ -494,6 +494,12 @@ final class Desktop {
         lastRefresh = 0 // look at the next screen refresh
     }
 
+    /// You changed the mode.
+    func stayInView() {
+        for card in scene.cards { card.stayInView(on: scene.screen) }
+        stir()
+    }
+
     /// You clicked a window, so it comes to the front.
     func bring(_ card: Card) {
         click = (card.id, CACurrentMediaTime(), [])

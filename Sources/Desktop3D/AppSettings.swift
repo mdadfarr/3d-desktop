@@ -5,6 +5,8 @@ import Foundation
 /// Everything you can change. It is saved, so it is the same next time.
 @MainActor
 final class AppSettings: ObservableObject {
+    /// True when the view moves with your head. False is flat: it stays still, without the camera.
+    @Published var is3D: Bool { didSet { save(is3D, as: "is3D") } }
     /// How far your head must move before the view moves, in mm. 0 turns this off.
     @Published var stillness: Double { didSet { save(stillness, as: "stillness") } }
     /// How much your movement is multiplied. 1 is real life.
@@ -35,6 +37,7 @@ final class AppSettings: ObservableObject {
 
     init() {
         let saved = UserDefaults.standard
+        is3D = saved.object(forKey: "is3D") as? Bool ?? true
         stillness = saved.object(forKey: "stillness") as? Double ?? 6
         boost = saved.object(forKey: "boost") as? Double ?? 2
         spacing = saved.object(forKey: "spacing") as? Double ?? 1

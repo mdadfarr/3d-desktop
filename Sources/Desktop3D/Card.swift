@@ -263,7 +263,7 @@ final class Card {
         let smallest = min(1, max(0.15, 120 / size.width))
         let limit = Head.normalDistance / smallest - Head.normalDistance
         // In a room, a window can't go through the back wall.
-        return Layout.isInRoom ? min(limit, Layout.roomDepth - 3) : limit
+        return Layout.isInRoom && Layout.is3D ? min(limit, Layout.roomDepth - 3) : limit
     }
 
     /// Keep this point of the card under the mouse, also when you move your head.
@@ -272,19 +272,35 @@ final class Card {
         guard goalDepth > 0 else { return 0 } // it is on its way to the front
         let old = (x: Double(home.x) + self.right.value, y: Double(home.y) + self.down.value)
         let new = Card.middle(right: right, down: down, under: mouse, x: old.x, depth: depth, head: head, screen: screen)
-        // Not so far to the side that you can't find it again.
-        let s = Projection.scale(depth: depth, head: Head())
-        let lean = 13.0 // you can still see this far past the edge when you lean
-        let limitX = (screen.halfWidth + lean - 1) / s - lean
-        let limitY = screen.halfHeight / s
-        let x = min(max(new.x, -limitX), limitX)
-        let y = min(max(new.y, -limitY), limitY)
+        let limit = Card.limit(depth: depth, screen: screen)
+        let x = min(max(new.x, -limit.x), limit.x)
+        let y = min(max(new.y, -limit.y), limit.y)
         let moved = hypot(x - old.x, y - old.y)
         guard moved > 0.0001 else { return 0 }
         self.right.jump(to: x - Double(home.x))
         self.down.jump(to: y - Double(home.y))
         isChanged = true
         return moved
+    }
+
+    /// How far to the side a card can be, so that you can always find it again.
+    private static func limit(depth: Double, screen: ScreenSize) -> (x: Double, y: Double) {
+        let s = Projection.scale(depth: depth, head: Head())
+        // When you lean, you can see this far past the edge.
+        let lean = Layout.is3D ? 13.0 : 0
+        return ((screen.halfWidth + lean - 1) / s - lean, screen.halfHeight / s)
+    }
+
+    /// You changed the mode. In a room, a card can't be behind the wall. And in the flat mode
+    /// you can't lean, so it can't be past the edge of the screen.
+    func stayInView(on screen: ScreenSize) {
+        guard parent == nil, goalDepth > 0 else { return }
+        let depth = min(goalDepth, deepest)
+        let limit = Card.limit(depth: depth, screen: screen)
+        let old = goalSpot
+        let x = min(max(old.x, -limit.x), limit.x)
+        let y = min(max(old.y, -limit.y), limit.y)
+        go(to: Spot(x: x, y: y, depth: depth, isByHand: old.isByHand))
     }
 
     func goHome() {
@@ -390,8 +406,9 @@ final class Card {
 
     /// Windows behind the glass turn a little to face you, all by the same 5 degrees.
     /// Only in the middle of the room it is less, because there it changes from left to right.
+    /// In the flat mode they don't turn.
     private static func turn(x: Double, depth: Double) -> Double {
-        -tanh(x / 1.5) * 0.09 * min(1, depth / 10)
+        -tanh(x / 1.5) * 0.09 * min(1, depth / 10) * Layout.solid.value
     }
 
     /// Smaller is nearer. At the same depth, use the real window order.

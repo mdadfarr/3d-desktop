@@ -15,15 +15,18 @@ struct Opening {
     private static let leanTime = 2.6
     private var time = 0.0
     private let leanStart: Double
+    private let hasLean: Bool
 
-    init(windows: Int) {
+    /// Without a lean, for the flat mode, it ends when the last window has arrived.
+    init(windows: Int, hasLean: Bool) {
+        self.hasLean = hasLean
         // Lean when the last window is almost at its place.
         leanStart = Opening.firstWindow + Double(windows) * Opening.between + 0.7
     }
 
     mutating func step(_ passed: Double) { time += passed }
 
-    var isOver: Bool { time > leanStart + Opening.leanTime }
+    var isOver: Bool { time > leanStart + (hasLean ? Opening.leanTime : 1) }
 
     /// 0 is flat, 1 is a room.
     var open: Double {
@@ -33,6 +36,7 @@ struct Opening {
 
     /// How far the view leans to the side, in cm.
     var lean: Double {
+        guard hasLean else { return 0 }
         let part = min(max((time - leanStart) / Opening.leanTime, 0), 1)
         return -10.5 * sin(2 * .pi * part) * sin(.pi * part)
     }

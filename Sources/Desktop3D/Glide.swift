@@ -26,6 +26,14 @@ struct Glide {
         duration = min(max(passed, 1.0 / 60), 0.1) * 1.3
     }
 
+    /// Go somewhere slowly, without the camera.
+    mutating func go(to head: Head, over seconds: Double) {
+        from = onLine
+        to = head
+        time = 0
+        duration = seconds
+    }
+
     /// The next position to draw.
     mutating func next(after now: Head, passed: Double) -> Head {
         // 1. Go in a straight line to the newest position.

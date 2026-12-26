@@ -12,7 +12,7 @@ swift run -c release
 
 macOS asks for three permissions for your terminal app:
 
-- **Camera**, to see where your head is
+- **Camera**, to see where your head is. The flat mode doesn't need it
 - **Screen Recording**, to copy your windows
 - **Accessibility**, to catch clicks and scrolls
 
@@ -36,6 +36,7 @@ The first time, a short tutorial shows you what you can do.
 Click the **round button with the gear** to open the settings. It starts at the top right of the screen, and you can drag it anywhere:
 
 - **The switch at the top** turns the 3D view on and off. When it is off, the camera is off too. When you turn it on, your desktop opens up into a room. When you turn it off, it closes again
+- **3D or Flat:** in 3D, the view moves with your head. In Flat it stays still and the camera is off, but you can still push, pull and move windows
 - **Wallpaper:** choose a 3D wallpaper, or add your own. **My Mac wallpaper** turns your normal wallpaper into a room
 - **Head Movement:** how much you see when you lean
 - **Window Depth:** how far apart the windows are

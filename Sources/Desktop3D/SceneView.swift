@@ -134,7 +134,7 @@ final class SceneView: NSView {
         for (place, card) in flying.enumerated() {
             card.flyFromGlass(after: Opening.firstWindow + Double(place) * Opening.between)
         }
-        opening = Opening(windows: flying.count)
+        opening = Opening(windows: flying.count, hasLean: Layout.is3D)
         redraw()
     }
 
@@ -196,6 +196,7 @@ final class SceneView: NSView {
             head.x *= closing.open
             head.y *= closing.open
         }
+        if Layout.step(passed) { framesLeft = max(framesLeft, 1) }
         if head != before { framesLeft = max(framesLeft, 1) }
         onHead?()
         pointAt(NSEvent.mouseLocation)
@@ -239,7 +240,8 @@ final class SceneView: NSView {
             windows: seen.map { $0.numbers(on: screen, head: head, shadows: 0.4 + 0.6 * open) },
             pictures: seen.map { $0.texture },
             wall: wall,
-            map: wall?.map(head: head, screen: screen, open: open, roomDepth: Layout.roomDepth) ?? []
+            // In the flat mode, a room is just the flat wallpaper.
+            map: wall?.map(head: head, screen: screen, open: isRoom ? open * Layout.solid.value : open, roomDepth: Layout.roomDepth) ?? []
         ) { [weak self] time in
             SpeedMeter.shared.chip(time)
             DispatchQueue.main.async { [weak self] in

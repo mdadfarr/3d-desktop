@@ -4,7 +4,7 @@ import SwiftUI
 struct TutorialView: View {
     @ObservedObject var tutorial: Tutorial
 
-    private var isLast: Bool { tutorial.step == Tutorial.Step.allCases.last }
+    private var isLast: Bool { tutorial.step == tutorial.steps.last }
 
     var body: some View {
         HStack(spacing: 18) {
@@ -70,7 +70,7 @@ struct TutorialView: View {
 
     private var dots: some View {
         HStack(spacing: 6) {
-            ForEach(Tutorial.Step.allCases, id: \.self) { step in
+            ForEach(tutorial.steps, id: \.self) { step in
                 Circle()
                     .fill(Color.primary.opacity(step == tutorial.step ? 0.8 : 0.2))
                     .frame(width: 6, height: 6)

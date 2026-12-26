@@ -9,6 +9,11 @@ import AppKit
 enum Layout {
     /// How far apart the windows are. 1 is normal.
     static var spacing = 1.0
+    /// False when you chose the flat mode. Then nothing moves with your head.
+    private(set) static var is3D = true
+    /// Goes softly to 0 (flat) or 1 (3D) when you change the mode. Windows turn less, and a room
+    /// gets less deep, until everything is flat.
+    private(set) static var solid = Ease(value: 1)
     /// True when your own wallpaper hangs on the back wall of a room.
     static var isInRoom = false
     /// How far away that wall is, in cm. The windows stay in front of it.
@@ -17,6 +22,16 @@ enum Layout {
     /// them are the same, so no window suddenly moves much more than the one next to it.
     /// The first 5 are for the windows that are open at the start. The others fit in between.
     private static let shares = [0.17, 0.24, 0.31, 0.38, 0.45, 0.205, 0.275, 0.345, 0.415]
+
+    static func change(is3D new: Bool, atOnce: Bool) {
+        is3D = new
+        if atOnce { solid = Ease(value: new ? 1 : 0) }
+    }
+
+    /// Returns true while the mode is changing.
+    static func step(_ passed: Double) -> Bool {
+        solid.step(to: is3D ? 1 : 0, time: 0.15, passed: passed)
+    }
 
     static func apply(to cards: [Card], screen: ScreenSize) {
         let windows = cards.filter { $0.parent == nil }.sorted { $0.order < $1.order }

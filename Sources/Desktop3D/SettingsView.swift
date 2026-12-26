@@ -13,6 +13,7 @@ struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
+            modePicker
             wallpaperPicker
             sliders
             footer
@@ -40,7 +41,24 @@ struct SettingsView: View {
 
     private var status: String {
         if settings.paused { return "Off · camera off" }
+        if !settings.is3D { return "On · camera off" }
         return settings.speed.isEmpty ? "On" : "On · \(settings.speed)"
+    }
+
+    private var modePicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("Mode", selection: $settings.is3D) {
+                Text("3D").tag(true)
+                Text("Flat").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .labelsHidden()
+            Text(settings.is3D ? "The view moves with your head." : "The view stays still. The camera is off.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
     }
 
     private var wallpaperPicker: some View {
@@ -68,6 +86,8 @@ struct SettingsView: View {
                 title: "Head Movement", symbol: "arrow.left.and.right",
                 value: $settings.boost, range: 1...3, label: String(format: "%.1f×", settings.boost)
             )
+            .disabled(!settings.is3D)
+            .opacity(settings.is3D ? 1 : 0.4)
             SettingSlider(
                 title: "Window Depth", symbol: "square.3.layers.3d",
                 value: $settings.spacing, range: 0.4...1.8, label: "\(Int((settings.spacing * 100).rounded()))%"
@@ -76,6 +96,8 @@ struct SettingsView: View {
                 title: "Stillness", symbol: "hand.raised",
                 value: $settings.stillness, range: 0...20, label: "\(Int(settings.stillness.rounded())) mm"
             )
+            .disabled(!settings.is3D)
+            .opacity(settings.is3D ? 1 : 0.4)
         }
         .padding(14)
         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -85,6 +107,7 @@ struct SettingsView: View {
         HStack {
             Button { settings.recentre() } label: { Label("Recenter", systemImage: "scope") }
                 .help("Use where your head is now as the middle")
+                .disabled(!settings.is3D)
             Spacer()
             Button { settings.startTutorial() } label: { Label("Tutorial", systemImage: "play.circle") }
                 .help("Shows you everything that you can do")

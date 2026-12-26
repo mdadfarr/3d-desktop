@@ -45,6 +45,9 @@ final class Tutorial: ObservableObject {
         here = place
     }
 
+    /// In the flat mode you can't lean.
+    var steps: [Step] { settings.is3D ? Step.allCases : Step.allCases.filter { $0 != .lean } }
+
     var title: String {
         switch step {
         case .lean: return "Look around"
@@ -69,7 +72,7 @@ final class Tutorial: ObservableObject {
             guard mine == run else { return }
             here()?.desktop.sendBack()
             lastFace = CACurrentMediaTime()
-            go(to: .lean)
+            go(to: steps[0])
             appear()
             while mine == run {
                 look()
@@ -95,7 +98,7 @@ final class Tutorial: ObservableObject {
 
     func next() {
         guard isRunning else { return }
-        guard var new = Step(rawValue: step.rawValue + 1) else { return finish() }
+        guard var new = steps.first(where: { $0.rawValue > step.rawValue }) else { return finish() }
         // When a window fills the screen, there is no wallpaper that you can click.
         if new == .back && isWallpaperHidden { new = .push }
         go(to: new)
@@ -168,6 +171,7 @@ final class Tutorial: ObservableObject {
             return
         }
         if !window.isVisible { window.orderFrontRegardless() }
+        if step == .lean && !settings.is3D { next() }
         let new = message
         if text != new && !isDone { text = new }
 
@@ -209,7 +213,7 @@ final class Tutorial: ObservableObject {
         switch step {
         case .lean:
             if CACurrentMediaTime() - lastFace > 3 {
-                return "The camera can't see your face. Is there enough light, and is the camera allowed?"
+                return "The camera can't see your face. Is there enough light? Without a camera, choose Flat in the settings."
             }
             if hasLeaned.left != hasLeaned.right { return "Good. Now lean to the other side." }
             return "Lean to the left, and then to the right. You can see what is behind your windows."
