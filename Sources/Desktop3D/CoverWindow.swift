@@ -3,7 +3,9 @@ import AppKit
 /// A window with no title bar or buttons, as big as the screen. It shows the 3D scene.
 /// It is below the Dock, the menu bar and menus.
 final class CoverWindow: NSWindow {
-    static let solid = 1.0
+    /// A tiny bit see-through. You can't see that, but macOS then knows that the windows below are
+    /// not hidden. Otherwise some apps stop, for example Photo Booth turns its camera off.
+    static let solid = 0.995
 
     init(screen: NSScreen, content: NSView) {
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
