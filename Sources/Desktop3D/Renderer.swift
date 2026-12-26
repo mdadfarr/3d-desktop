@@ -46,6 +46,12 @@ final class Renderer: @unchecked Sendable {
         let texture: MTLTexture
     }
 
+    /// A wallpaper, and which part of its pictures is where on the screen.
+    struct Hanging {
+        let wall: Wall
+        let map: [SIMD4<Float>]
+    }
+
     enum Problem: Error { case noChip }
 
     private init() throws {
@@ -79,11 +85,11 @@ final class Renderer: @unchecked Sendable {
         return Picture(buffer: buffer, link: link, texture: texture)
     }
 
-    /// `windows` go from near to far. Returns false when the chip is still busy with the
+    /// `windows` go from near to far. `walls` is the wallpaper, and the old one while it fades. Returns false when the chip is still busy with the
     /// last pictures. Then try again at the next screen refresh, and never wait.
     func draw(
         on layer: CAMetalLayer, scene: SceneNumbers, windows: [WindowNumbers], pictures: [Picture?],
-        wall: Wall?, map: [SIMD4<Float>], done: @escaping @Sendable (Double) -> Void
+        walls: [Hanging], done: @escaping @Sendable (Double) -> Void
     ) -> Bool {
         guard free.wait(timeout: .now()) == .success else { return false }
         guard let drawable = layer.nextDrawable(), let commands = queue.makeCommandBuffer() else {
@@ -99,16 +105,19 @@ final class Renderer: @unchecked Sendable {
             return false
         }
 
-        var textures = [MTLTexture?](repeating: blank, count: Renderer.mostWindows + Renderer.mostLayers)
+        var textures = [MTLTexture?](repeating: blank, count: Renderer.mostWindows + Renderer.mostLayers * 2)
         for (index, picture) in pictures.enumerated() {
             if let picture { textures[index] = picture.texture }
         }
-        for (index, part) in (wall?.layers ?? []).enumerated() {
-            textures[Renderer.mostWindows + index] = part.texture
+        // The old wallpaper has its own places, after those of the new one.
+        var mapList = [SIMD4<Float>](repeating: SIMD4<Float>(), count: Renderer.mostLayers * 2)
+        for (which, hanging) in walls.enumerated() {
+            let first = which * Renderer.mostLayers
+            for (index, part) in hanging.wall.layers.enumerated() { textures[Renderer.mostWindows + first + index] = part.texture }
+            for (index, numbers) in hanging.map.enumerated() { mapList[first + index] = numbers }
         }
-        // The lists must not be empty.
+        // The list must not be empty.
         let windowList = windows.isEmpty ? [WindowNumbers()] : windows
-        let mapList = map.isEmpty ? [SIMD4<Float>()] : map
         var sceneCopy = scene
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&sceneCopy, length: MemoryLayout<SceneNumbers>.stride, index: 0)

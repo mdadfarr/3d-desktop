@@ -8,9 +8,9 @@ using namespace metal;
 
 // All sizes are in cm, measured from the middle of the screen. x goes right, y goes down.
 struct Scene {
-    float4 eye;    // x, y, distance to the screen
+    float4 eye;    // x, y, distance to the screen, and how much you still see of the old wallpaper
     float4 size;   // half the width and height of the screen, then its pixels
-    uint4 count;   // windows, wallpaper pictures, 1 when the wallpaper is a room
+    uint4 count;   // windows, wallpaper pictures, which wallpapers are a room (1 new, 2 old), old wallpaper pictures
 };
 struct Window {
     float4 place;  // x, y, depth, how round the corners are
@@ -85,7 +85,7 @@ fragment half4 sceneFragment(Corner corner [[stage_in]],
                              constant Window *windows [[buffer(1)]],
                              constant float4 *walls [[buffer(2)]],
                              array<texture2d<half>, 12> pictures [[texture(0)]],
-                             array<texture2d<half>, 10> layers [[texture(12)]]) {
+                             array<texture2d<half>, 20> layers [[texture(12)]]) {
     constexpr sampler soft(filter::linear, address::clamp_to_edge);
     float2 glass = (corner.position.xy / scene.size.zw * 2.0 - 1.0) * scene.size.xy;
     float pixel = 2.0 * scene.size.x / scene.size.z;
@@ -128,20 +128,30 @@ fragment half4 sceneFragment(Corner corner [[stage_in]],
         }
     }
 
-    if (scene.count.z > 0) {
-        color += half(left * light) * paintRoom(glass, eye, scene.size.xy, walls[0], pixel, layers[0], layers[1]);
-        return half4(color, 1.0);
+    // The wallpaper. While it changes there are two, and the old one fades into the new one.
+    half3 back = half3(0.0);
+    float old = scene.eye.w;
+    for (uint which = 0; which < 2; which++) {
+        float part = which == 0 ? 1.0 - old : old;
+        if (part <= 0.0) { continue; }
+        uint first = which * 10;
+        if (((scene.count.z >> which) & 1) != 0) {
+            back += half(part) * paintRoom(glass, eye, scene.size.xy, walls[first], pixel, layers[first], layers[first + 1]);
+            continue;
+        }
+        // Also from near to far.
+        uint last = first + (which == 0 ? scene.count.y : scene.count.w);
+        float open = part;
+        for (uint i = first; i < last; i++) {
+            float2 spot = glass * walls[i].xy + walls[i].zw;
+            if (spot.y < 0.0) { continue; } // above this picture there is nothing
+            half4 paint = layers[i].sample(soft, spot);
+            back += half(open) * paint.rgb;
+            open *= 1.0 - float(paint.a);
+            if (open < 0.004) { break; }
+        }
     }
-
-    // The wallpaper, also from near to far.
-    for (uint i = 0; i < scene.count.y; i++) {
-        float2 spot = glass * walls[i].xy + walls[i].zw;
-        if (spot.y < 0.0) { continue; } // above this picture there is nothing
-        half4 paint = layers[i].sample(soft, spot);
-        color += half(left * light) * paint.rgb;
-        left *= 1.0 - float(paint.a);
-        if (left < 0.004) { break; }
-    }
+    color += half(left * light) * back;
     return half4(color, 1.0);
 }
 """

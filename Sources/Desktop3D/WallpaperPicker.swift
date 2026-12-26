@@ -39,7 +39,16 @@ final class WallpaperPages: ObservableObject {
         let next = min(max(new, 0), names.count)
         guard next != page else { return }
         withAnimation(.easeInOut(duration: 0.3)) { page = next }
-        if next < names.count { settings.wallpaper = names[next] }
+    }
+
+    /// True when the wallpaper that you see here is also the one on your desktop.
+    var isInUse: Bool { !isPlus && names[page] == settings.wallpaper }
+
+    /// Going through the wallpapers only shows them. This puts the one that you see on your desktop.
+    func apply() {
+        guard !isPlus, !isInUse, !settings.isApplying else { return }
+        settings.isApplying = true
+        settings.wallpaper = names[page]
     }
 
     /// One swipe is one page, however long it is.
@@ -80,6 +89,8 @@ struct WallpaperPicker: View {
             .overlay(alignment: .trailing) { if !pages.isPlus { arrow("chevron.right", "Next wallpaper", by: 1) } }
             .overlay(alignment: .bottomLeading) { name }
             .overlay(alignment: .bottomTrailing) { dots }
+            .overlay(alignment: .topTrailing) { applyButton }
+            .animation(.easeOut(duration: 0.25), value: settings.isApplying)
             .clipShape(shape)
             .contentShape(shape)
             .glassTile(in: shape)
@@ -104,7 +115,26 @@ struct WallpaperPicker: View {
             }
             .frame(width: width, height: WallpaperPicker.height)
             .clipped()
-            .allowsHitTesting(false)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { pages.apply() }
+    }
+
+    @ViewBuilder
+    private var applyButton: some View {
+        if settings.isApplying || !(pages.isInUse || pages.isPlus) {
+            Button { pages.apply() } label: {
+                Text(settings.isApplying ? "Applying…" : "Apply")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.black.opacity(0.85))
+                    .padding(.horizontal, 14)
+                    .frame(height: 28)
+                    .background(Color.white.opacity(0.85), in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(SoftPress())
+            .padding(14)
+            .transition(.opacity)
+        }
     }
 
     private var plus: some View {

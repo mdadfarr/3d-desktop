@@ -35,7 +35,7 @@ The first time, a short tutorial shows you what you can do.
 
 Click the **round button with the gear** to open the settings. It starts at the top right of the screen, and you can drag it anywhere:
 
-- **The picture at the top** is your wallpaper. Swipe over it with two fingers, or click its left or right side, to choose another one. **My Mac wallpaper** turns your normal wallpaper into a room. The last page is a big plus, for your own
+- **The picture at the top** is your wallpaper. Swipe over it with two fingers, or click its left or right side, to see the others. Click **Apply**, or double click the picture, to use one. **My Mac wallpaper** turns your normal wallpaper into a room. The last page is a big plus, for your own
 - **Movement:** how much you see when you lean
 - **Depth:** how far apart the windows are
 - **Stillness:** how far your head must move before the view moves

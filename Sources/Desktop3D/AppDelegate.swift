@@ -223,13 +223,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if files.isEmpty { files = WallpaperLibrary.files(of: WallpaperLibrary.standard) }
         let widest = Int(Double(screen.frame.width * screen.backingScaleFactor) * Wall.extra)
         Task { [files] in
-            // When you go through the wallpapers fast, load only the one where you stop.
-            if wall != nil { try? await Task.sleep(nanoseconds: 300_000_000) }
-            guard asked == wallsAsked else { return }
             let new = await Task.detached(priority: .userInitiated) { Wall.load(files, widest: widest) }.value
             // Did you choose another one in the meantime?
-            guard asked == wallsAsked, let new else { return }
-            hang(new, in: places?.all ?? [])
+            guard asked == wallsAsked else { return }
+            settings.isApplying = false
+            if let new { hang(new, in: places?.all ?? []) }
         }
     }
 
@@ -241,6 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let size = screen.frame.size, scale = screen.backingScaleFactor
         let pixels = CGSize(width: size.width * scale, height: size.height * scale)
         Task {
+            defer { if isNew && asked == wallsAsked { settings.isApplying = false } }
             var picture = await MacWallpaper.picture(size: size, scale: scale)
             if picture == nil { picture = MacWallpaper.picture(from: WallpaperLibrary.files(of: WallpaperLibrary.macWallpaper).first) }
             guard let picture else { return }
@@ -263,6 +262,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func hang(_ new: Wall, in rooms: [Place]) {
         wall = new
         Layout.isInRoom = new.isRoom
-        for room in rooms { room.scene.wall = new }
+        for room in rooms { room.scene.hang(new) }
     }
 }

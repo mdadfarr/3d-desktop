@@ -23,7 +23,14 @@ final class SceneView: NSView {
     var onTick: (() -> Void)?
     /// Called when the head has its new place, just before the windows move.
     var onHead: (() -> Void)?
-    var wall: Wall? { didSet { framesLeft = 2 } }
+    /// The wallpaper. Use `hang` to change it.
+    private(set) var wall: Wall?
+    /// The wallpaper that is fading away.
+    private var oldWall: Wall?
+    /// The wallpaper that comes after this fade.
+    private var nextWall: Wall?
+    private var fadeTime = 0.0
+    private static let fadeLength = 0.6
     /// False while you are on another macOS desktop.
     var isAwake = true { didSet { framesLeft = 2 } }
 
@@ -82,6 +89,35 @@ final class SceneView: NSView {
     /// Draw at least one more picture, also when nothing moved.
     func redraw() {
         framesLeft = max(framesLeft, 1)
+    }
+
+    /// Hang another wallpaper. The old one fades into it.
+    func hang(_ new: Wall) {
+        framesLeft = 2
+        guard wall != nil && isAwake else {
+            wall = new
+            return
+        }
+        // Never stop halfway, because then you would see a jump.
+        guard oldWall == nil else {
+            nextWall = new
+            return
+        }
+        oldWall = wall
+        wall = new
+        fadeTime = 0
+    }
+
+    private func stepFade(_ passed: Double) {
+        guard oldWall != nil else { return }
+        fadeTime += passed
+        framesLeft = max(framesLeft, 1)
+        guard fadeTime >= SceneView.fadeLength else { return }
+        oldWall = nil
+        if let next = nextWall {
+            nextWall = nil
+            hang(next)
+        }
     }
 
     func add(_ card: Card) {
@@ -189,6 +225,7 @@ final class SceneView: NSView {
         let before = head
         stepOpening(passed)
         stepClosing(passed)
+        stepFade(passed)
         ownHead = glide.next(after: ownHead, passed: passed)
         head = ownHead
         head.x += opening?.lean ?? 0
@@ -230,20 +267,22 @@ final class SceneView: NSView {
         if seen.count > Renderer.mostWindows { seen.removeLast(seen.count - Renderer.mostWindows) }
         let pixels = metal.drawableSize
         let open = closing?.open ?? opening?.open ?? 1
-        let isRoom = wall?.isRoom == true
+        let walls = [wall, oldWall].compactMap { $0 }.map { Renderer.Hanging(wall: $0, map: map(of: $0, open: open)) }
+        // Starts slowly, and stops softly.
+        let faded = min(fadeTime / SceneView.fadeLength, 1)
+        let old = oldWall == nil ? 0 : 1 - faded * faded * (3 - 2 * faded)
+        let rooms: UInt32 = (wall?.isRoom == true ? 1 : 0) + (oldWall?.isRoom == true ? 2 : 0)
         let scene = SceneNumbers(
-            eye: SIMD4(Float(head.x), Float(head.y), Float(head.z), 0),
+            eye: SIMD4(Float(head.x), Float(head.y), Float(head.z), Float(old)),
             size: SIMD4(Float(screen.halfWidth), Float(screen.halfHeight), Float(pixels.width), Float(pixels.height)),
-            count: SIMD4(UInt32(seen.count), UInt32(isRoom ? 0 : wall?.layers.count ?? 0), isRoom ? 1 : 0, 0)
+            count: SIMD4(UInt32(seen.count), UInt32(wall?.layers.count ?? 0), rooms, UInt32(oldWall?.layers.count ?? 0))
         )
         let isDrawn = Renderer.shared.draw(
             on: metal,
             scene: scene,
             windows: seen.map { $0.numbers(on: screen, head: head, shadows: 0.4 + 0.6 * open) },
             pictures: seen.map { $0.texture },
-            wall: wall,
-            // In the flat mode, a room is just the flat wallpaper.
-            map: wall?.map(head: head, screen: screen, open: isRoom ? open * Layout.solid.value : open, roomDepth: Layout.roomDepth) ?? []
+            walls: walls
         ) { [weak self] time in
             SpeedMeter.shared.chip(time)
             DispatchQueue.main.async { [weak self] in
@@ -253,6 +292,12 @@ final class SceneView: NSView {
         }
         if isDrawn { for card in seen { card.wasDrawn() } }
         return isDrawn
+    }
+
+    private func map(of wall: Wall, open: Double) -> [SIMD4<Float>] {
+        // When 3D is off, a room is just the flat wallpaper.
+        let open = wall.isRoom ? open * Layout.solid.value : open
+        return wall.map(head: head, screen: screen, open: open, roomDepth: Layout.roomDepth)
     }
 
     /// Look at every 60 pictures in a row. How many came too late?

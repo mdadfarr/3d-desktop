@@ -23,6 +23,8 @@ final class AppSettings: ObservableObject {
     @Published var paused = false
     /// True while you see the settings.
     @Published var isOpen = false
+    /// True from the moment that you choose another wallpaper until it is loaded.
+    @Published var isApplying = false
     /// True while the tutorial shows you where the settings button is.
     @Published var isPointedOut = false
     /// A small picture of your own Mac wallpaper, as it is now.

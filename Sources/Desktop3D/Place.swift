@@ -45,7 +45,7 @@ final class Place {
 
     init(screen: NSScreen, size: ScreenSize, openArea: CGRect, wall: Wall?, memory: Memory, head: Head, withOpening: Bool) {
         scene = SceneView(screen: size, pixelsPerPoint: screen.backingScaleFactor, head: head, withOpening: withOpening)
-        scene.wall = wall
+        if let wall { scene.hang(wall) }
         controls = Controls(scene: scene)
         cover = CoverWindow(screen: screen, content: scene)
         desktop = Desktop(
