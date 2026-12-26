@@ -405,7 +405,10 @@ final class Desktop {
             } else if let window = known[id] {
                 copy(card, window)
                 // It leaves the glass when it has its first picture. Whichever is faster.
-                if card.isOnGlass && !card.isFresh { takeStill(of: card, window) }
+                // And when copying failed before, one picture is better than an empty window.
+                if (card.isOnGlass && !card.isFresh) || (card.picture == nil && noRetryBefore[id] != nil) {
+                    takeStill(of: card, window)
+                }
             } else if !waiting.contains(id) {
                 missing.append(id)
             }

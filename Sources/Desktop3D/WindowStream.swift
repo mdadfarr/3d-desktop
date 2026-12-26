@@ -38,7 +38,9 @@ final class WindowStream: NSObject, SCStreamOutput, SCStreamDelegate {
         do {
             try capture.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
             capture.startCapture(completionHandler: { error in
-                if let error { print("Could not copy a window: \(error.localizedDescription)") }
+                guard let error else { return }
+                print("Could not copy a window: \(error.localizedDescription)")
+                DispatchQueue.main.async { self.onStop?() } // so we try it again
             })
         } catch {
             print("Could not copy a window: \(error.localizedDescription)")
