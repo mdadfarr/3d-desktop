@@ -125,13 +125,8 @@ final class Places: NSObject {
     /// A full screen app has its own desktop. It needs no 3D scene.
     private func isFullScreen() -> Bool {
         guard let app = NSWorkspace.shared.frontmostApplication, let screen = NSScreen.screens.first else { return false }
-        var window: CFTypeRef?
-        var answer: CFTypeRef?
-        let element = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &window)
-        guard let window else { return false }
-        AXUIElementCopyAttributeValue(window as! AXUIElement, "AXFullScreen" as CFString, &answer)
-        guard answer as? Bool == true else { return false }
+        guard let window = AXUIElementCreateApplication(app.processIdentifier).read(kAXFocusedWindowAttribute),
+              (window as! AXUIElement).read("AXFullScreen") as? Bool == true else { return false }
         // The app can still be in front when you are on an empty desktop. Is it really here?
         return WindowList.all().contains {
             $0.pid == app.processIdentifier && $0.level == 0

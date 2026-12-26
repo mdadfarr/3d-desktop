@@ -15,13 +15,19 @@ final class AppSettings: ObservableObject {
     @Published var wallpaper: String { didSet { save(wallpaper, as: "wallpaper") } }
     /// Where the settings button is. 0...1, from the left and from the bottom of the screen.
     var gear: CGPoint { didSet { save([Double(gear.x), Double(gear.y)], as: "gear") } }
+    /// True when you have finished or closed the tutorial.
+    var hasSeenTutorial: Bool { didSet { save(hasSeenTutorial, as: "hasSeenTutorial") } }
     @Published var paused = false
     /// True while you see the settings.
     @Published var isOpen = false
+    /// True while the tutorial shows you where the settings button is.
+    @Published var isPointedOut = false
     /// How smooth it is now, such as "60 fps".
     @Published var speed = ""
     /// A small picture of your own Mac wallpaper, as it is now.
     @Published var macPicture: CGImage?
+    /// Called when you press "Tutorial".
+    var startTutorial: () -> Void = {}
     /// Called when you press "Quit".
     var quit: () -> Void = {}
     /// Called when you press "Use This as the Middle".
@@ -34,6 +40,7 @@ final class AppSettings: ObservableObject {
         spacing = saved.object(forKey: "spacing") as? Double ?? 1
         let place = saved.array(forKey: "gear") as? [Double] ?? []
         gear = place.count == 2 ? CGPoint(x: place[0], y: place[1]) : CGPoint(x: 1, y: 1) // top right
+        hasSeenTutorial = saved.bool(forKey: "hasSeenTutorial")
         wallpaper = saved.string(forKey: "wallpaper") ?? WallpaperLibrary.standard
     }
 

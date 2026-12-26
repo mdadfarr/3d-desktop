@@ -86,7 +86,7 @@ enum Layout {
         let side = card.side
 
         let depth = Layout.depth(of: card)
-        let small = Head.normalDistance / (Head.normalDistance + depth)
+        let small = Projection.scale(depth: depth, head: Head())
         let halfWidth = Double(card.size.width) / 2 / screen.pointsPerCm * small
         let halfHeight = Double(card.size.height) / 2 / screen.pointsPerCm * small
         let steps = (share(of: card) - shares[0]) / 0.07 // 0 is the nearest
@@ -112,7 +112,7 @@ enum Layout {
 
     /// Where you see a window that lives at this spot, in cm, when you sit in the middle.
     private static func box(_ spot: Spot, _ card: Card, _ screen: ScreenSize) -> CGRect {
-        let small = Head.normalDistance / (Head.normalDistance + spot.depth)
+        let small = Projection.scale(depth: spot.depth, head: Head())
         let width = Double(card.size.width) / screen.pointsPerCm * small
         let height = Double(card.size.height) / screen.pointsPerCm * small
         return CGRect(x: spot.x * small - width / 2, y: spot.y * small - height / 2, width: width, height: height)

@@ -13,17 +13,17 @@ enum Dock {
 
     static func takes(_ point: CGPoint) -> Bool {
         guard let app = find() else { return false }
-        for part in children(of: app) {
+        for part in app.read(kAXChildrenAttribute) as? [AXUIElement] ?? [] {
             // Mission Control also belongs to the Dock. All clicks are for it then.
-            if text("AXIdentifier", of: part) == "mc" { return true }
-            guard text(kAXRoleAttribute, of: part) == kAXListRole else { continue }
+            if part.read("AXIdentifier") as? String == "mc" { return true }
+            guard part.read(kAXRoleAttribute) as? String == kAXListRole else { continue }
             // A bit extra, because there is a gap between the Dock and the edge of the screen.
-            if let bar = frame(of: part), bar.insetBy(dx: -10, dy: -10).contains(point) { return true }
+            if let bar = part.frame, bar.width > 0, bar.insetBy(dx: -10, dy: -10).contains(point) { return true }
         }
         // Icons can grow out of the bar when you point at them.
         var icon: AXUIElement?
         AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &icon)
-        return icon.map { text(kAXRoleAttribute, of: $0) == "AXDockItem" } ?? false
+        return icon?.read(kAXRoleAttribute) as? String == "AXDockItem"
     }
 
     /// The Dock can restart, and then it has a new number.
@@ -37,27 +37,5 @@ enum Dock {
             app = new
         }
         return app
-    }
-
-    private static func children(of element: AXUIElement) -> [AXUIElement] {
-        read(kAXChildrenAttribute, of: element) as? [AXUIElement] ?? []
-    }
-
-    private static func text(_ name: String, of element: AXUIElement) -> String? {
-        read(name, of: element) as? String
-    }
-
-    private static func frame(of element: AXUIElement) -> CGRect? {
-        guard let position = read(kAXPositionAttribute, of: element), let size = read(kAXSizeAttribute, of: element) else { return nil }
-        var frame = CGRect.zero
-        AXValueGetValue(position as! AXValue, .cgPoint, &frame.origin)
-        AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
-        return frame.width > 0 ? frame : nil
-    }
-
-    private static func read(_ name: String, of element: AXUIElement) -> CFTypeRef? {
-        var value: CFTypeRef?
-        AXUIElementCopyAttributeValue(element, name as CFString, &value)
-        return value
     }
 }

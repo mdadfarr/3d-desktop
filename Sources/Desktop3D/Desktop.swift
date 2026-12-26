@@ -10,7 +10,14 @@ final class Desktop {
     private let pixelsPerPoint: CGFloat
     private var streams: [CGWindowID: WindowStream] = [:]
     private var known: [CGWindowID: SCWindow] = [:]
-    private var liveSince: [CGWindowID: Double] = [:]
+    private var copying: [CGWindowID: Copying] = [:]
+    /// Windows that we already looked up in `known`, before we need to copy them.
+    private var lookedUp: Set<CGWindowID> = []
+    private var landed = 0
+    /// True when taking one picture turned out to be slower than starting a copy.
+    private var isStillSlow = false
+    /// How long every step after your last click took. It goes in the speed log.
+    private var click: (id: CGWindowID, start: Double, steps: [String])?
     private weak var cover: CoverWindow?
     /// Real windows that you see in front of the scene.
     private var live: Set<CGWindowID> = []
@@ -45,6 +52,18 @@ final class Desktop {
     private let mostWindows = 9
     private let start = CACurrentMediaTime()
 
+    /// What we do with the picture of a window that belongs on the glass, while the cover is over it.
+    private struct Copying {
+        /// Since when it is on its way to the front.
+        var comingSince: Double?
+        /// Since when its picture stands still.
+        var stillSince: Double?
+        /// When we asked for one picture.
+        var askedAt: Double?
+        /// The cover stays over it for longer, so it needs a moving picture after all.
+        var isLong = false
+    }
+
     init(scene: SceneView, controls: Controls, cover: CoverWindow, memory: Memory, pixelsPerPoint: CGFloat, openArea: CGRect) {
         self.openArea = openArea
         self.scene = scene
@@ -67,6 +86,10 @@ final class Desktop {
         let now = CACurrentMediaTime()
         if isLeaving { return updateStreams(now) }
         if NSEvent.pressedMouseButtons != 0 { stir() }
+        // A window has just arrived on the glass. Show the real one now, not at the next look.
+        let onGlass = scene.cards.filter { $0.parent == nil && $0.isHome }.count
+        if onGlass > landed { lastRefresh = 0 }
+        landed = onGlass
         if now - lastRefresh > (now < busyUntil ? 0.03 : 0.12) && !isLooking {
             lastRefresh = now
             isLooking = true
@@ -128,6 +151,7 @@ final class Desktop {
     private func stopStreams() {
         streams.values.forEach { $0.stop() }
         streams = [:]
+        copying = [:]
         scene.cards.forEach { $0.isFresh = false }
     }
 
@@ -240,11 +264,13 @@ final class Desktop {
         if visible != live {
             if let last { cover.goBehind(last) } else { cover.goOnTop() }
             changes += 1
+            for card in scene.cards where live.contains(card.id) { note("real window", card, isLast: true) }
         }
         // Raise a window only when the cover is over it, or its card is already there, so it can't flash.
         for card in scene.cards where card.wantsRaise && (visible.isEmpty || card.isReal) {
             card.wantsRaise = false
             card.raisedAt = CACurrentMediaTime()
+            note("asked macOS to raise it", card)
             controls.onRaise?(card)
         }
         for card in scene.cards {
@@ -336,7 +362,8 @@ final class Desktop {
         remember(card)
         streams.removeValue(forKey: card.id)?.stop()
         known[card.id] = nil
-        liveSince[card.id] = nil
+        copying[card.id] = nil
+        lookedUp.remove(card.id)
         noRetryBefore[card.id] = nil
         scene.remove(card)
     }
@@ -351,32 +378,93 @@ final class Desktop {
     }
 
     /// Copy only the windows that you see as copies. On the glass you see the real
-    /// window, so stop copying it. That also removes the macOS recording icon from it.
+    /// window, so don't copy it. Then it also has no recording mark from macOS.
     private func updateStreams(_ now: Double) {
         var missing: [CGWindowID] = []
         for card in scene.cards where !card.isResizing {
-            if live.contains(card.id) && card.goalDepth == 0 {
-                guard streams[card.id] != nil else { continue }
-                let since = liveSince[card.id] ?? now
-                liveSince[card.id] = since
-                if now - since > 0.6 {
-                    streams.removeValue(forKey: card.id)?.stop()
-                    card.isFresh = false
-                }
+            let id = card.id
+            if card.root.goalDepth == 0 && live.contains(id) {
+                streams.removeValue(forKey: id)?.stop()
+                copying[id] = nil
+                card.isFresh = false
+                // Look it up now, so that a copy can start at once when you need it.
+                if known[id] == nil && lookedUp.insert(id).inserted { missing.append(id) }
                 continue
             }
-            liveSince[card.id] = nil
-            if let stream = streams[card.id] {
-                stream.update(pixels: pixels(of: card), rate: rate(of: card))
-            } else if now < noRetryBefore[card.id] ?? 0 {
+            if card.root.goalDepth > 0 || isLeaving {
+                copying[id] = nil
+            } else if standsStill(card, now) {
                 continue
-            } else if let window = known[card.id] {
+            }
+            if let stream = streams[id] {
+                stream.update(pixels: pixels(of: card), rate: rate(of: card))
+            } else if now < noRetryBefore[id] ?? 0 {
+                continue
+            } else if let window = known[id] {
                 copy(card, window)
-            } else if !waiting.contains(card.id) {
-                missing.append(card.id)
+                // It leaves the glass when it has its first picture. Whichever is faster.
+                if card.isOnGlass && !card.isFresh { takeStill(of: card, window) }
+            } else if !waiting.contains(id) {
+                missing.append(id)
             }
         }
         if !missing.isEmpty { find(missing) }
+    }
+
+    /// The cover hides this window only for a moment: it is on its way to the front, or another
+    /// window flies over it. One sharp picture is enough for that, so stop copying it now. Then
+    /// macOS has time to remove its recording mark before you see the real window.
+    /// Returns false when it needs a moving picture after all.
+    private func standsStill(_ card: Card, _ now: Double) -> Bool {
+        var state = copying[card.id] ?? Copying()
+        defer { copying[card.id] = state }
+        if state.isLong { return false }
+
+        if let stream = streams[card.id] {
+            let since = state.comingSince ?? now
+            state.comingSince = since
+            // Far away it was a small picture. Wait for a sharp one, but not long.
+            let full = pixels(of: card)
+            if card.isFresh && (card.isSharp(for: full) || now - since > 0.3) {
+                streams[card.id] = nil
+                stream.stop()
+                state.stillSince = now
+                note("stopped recording it", card)
+            } else {
+                stream.update(pixels: full, rate: 30)
+            }
+            return true
+        }
+        if card.isFresh {
+            let since = state.stillSince ?? now
+            state.stillSince = since
+            if now - since < 1.2 { return true }
+        } else {
+            guard !isStillSlow, let window = known[card.id] else { return false }
+            guard let asked = state.askedAt else {
+                state.askedAt = now
+                takeStill(of: card, window)
+                return true
+            }
+            if now - asked < 0.35 { return true }
+        }
+        state.isLong = true
+        return false
+    }
+
+    private func takeStill(of card: Card, _ window: SCWindow) {
+        let size = card.size, start = CACurrentMediaTime()
+        WindowStream.still(of: window, pixels: pixels(of: card)) { [weak self, weak card] picture in
+            guard let self else { return }
+            let time = CACurrentMediaTime() - start
+            self.isStillSlow = time > 0.25
+            SpeedMeter.shared.write("one picture | \(Int(time * 1000)) ms")
+            // Was something else faster?
+            guard let card, !card.isFresh, !card.isResizing, card.size == size else { return }
+            if card.root.goalDepth == 0 && self.live.contains(card.id) { return }
+            card.show(picture)
+            self.lastRefresh = 0
+        }
     }
 
     private func copy(_ card: Card, _ window: SCWindow) {
@@ -406,10 +494,26 @@ final class Desktop {
         lastRefresh = 0 // look at the next screen refresh
     }
 
+    /// You clicked a window, so it comes to the front.
+    func bring(_ card: Card) {
+        click = (card.id, CACurrentMediaTime(), [])
+        stir()
+        lastRefresh = 0
+    }
+
+    private func note(_ step: String, _ card: Card, isLast: Bool = false) {
+        guard let now = click, now.id == card.id else { return }
+        click?.steps.append("\(step) \(Int((CACurrentMediaTime() - now.start) * 1000)) ms")
+        guard isLast, let done = click else { return }
+        SpeedMeter.shared.write("click | " + done.steps.joined(separator: " | "))
+        click = nil
+    }
+
     /// The window has a new size, so start a new copy when its app is ready.
     func copyAgain(_ card: Card) {
         streams.removeValue(forKey: card.id)?.stop()
         known[card.id] = nil
+        lookedUp.remove(card.id)
         noRetryBefore[card.id] = CACurrentMediaTime() + 0.35
         stir()
     }
@@ -432,7 +536,7 @@ final class Desktop {
     private func pixels(of card: Card) -> CGSize {
         // Far windows look small, so a smaller copy is enough. Use only 8 steps, so the size
         // doesn't change all the time.
-        let shown = scene.isOpening || scene.isClosing ? 1 : Head.normalDistance / (Head.normalDistance + card.goalDepth)
+        let shown = scene.isOpening || scene.isClosing ? 1 : Projection.scale(depth: card.root.goalDepth, head: Head())
         let part = min(1, (shown * 1.1 * 8).rounded(.up) / 8)
         return CGSize(width: card.size.width * pixelsPerPoint * part, height: card.size.height * pixelsPerPoint * part)
     }
@@ -440,7 +544,7 @@ final class Desktop {
     private func rate(of card: Card) -> Int32 {
         // Far windows are small, so you won't notice fewer copies per second.
         if card.isPointedAt || scene.isClosing { return 15 }
-        switch card.goalDepth {
+        switch card.root.goalDepth {
         case 0: return 30
         case ..<20: return 15
         case ..<40: return 6

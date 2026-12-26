@@ -17,7 +17,7 @@ final class SettingsPanel {
         self.settings = settings
         self.screen = screen
 
-        let gear = GearView(rootView: GearButton { [weak self] in self?.toggle() })
+        let gear = GearView(rootView: GearButton(settings: settings) { [weak self] in self?.toggle() })
         gear.onClick = { [weak self] in self?.toggle() }
         gear.onDrag = { [weak self] in self?.moveButton(to: $0) }
         button.show(gear)
@@ -119,33 +119,6 @@ final class SettingsPanel {
     }
 }
 
-/// A window that you don't see. Only the glass in it is visible.
-private final class GlassWindow: NSPanel {
-    init(level: NSWindow.Level) {
-        super.init(
-            contentRect: CGRect(x: 0, y: 0, width: 100, height: 100),
-            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
-        )
-        self.level = level
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = false
-        isReleasedWhenClosed = false
-        hidesOnDeactivate = false
-        canHide = false
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-    }
-
-    func show(_ view: NSView) {
-        let size = view.fittingSize
-        contentView = view
-        setFrame(CGRect(origin: .zero, size: size), display: true)
-    }
-
-    // Without this, sliders and buttons look switched off.
-    override var canBecomeKey: Bool { true }
-}
-
 /// The button takes the mouse itself, because it must know the difference between a click and a drag.
 private final class GearView: NSHostingView<GearButton> {
     var onClick: () -> Void = {}
@@ -181,9 +154,4 @@ private final class GearView: NSHostingView<GearButton> {
         if !isDragging { onClick() }
         isDragging = false
     }
-}
-
-private final class ClickableHostingView<Content: View>: NSHostingView<Content> {
-    // Work on the first click, even when another app is active.
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

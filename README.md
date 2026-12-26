@@ -18,6 +18,8 @@ macOS asks for three permissions for your terminal app:
 
 After you turn one on, quit the terminal and run the command again. Everything stays on your Mac. Nothing is saved or sent.
 
+The first time, a short tutorial shows you what you can do.
+
 ## Use it
 
 | Do this | To |
@@ -39,6 +41,7 @@ Click the **round button with the gear** to open the settings. It starts at the 
 - **Window Depth:** how far apart the windows are
 - **Stillness:** how far your head must move before the view moves
 - **Recenter** uses where your head is now as the middle
+- **Tutorial** plays the tutorial again
 
 ## Make your own 3D wallpaper
 

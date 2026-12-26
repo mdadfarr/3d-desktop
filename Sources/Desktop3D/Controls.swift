@@ -39,6 +39,11 @@ final class Controls {
     var realWindow: ((CGPoint) -> CGWindowID?)?
     /// Called when a card's real window must come to the front.
     var onRaise: ((Card) -> Void)?
+    /// Called when you press the mouse button on a card, and when that turns out to be a click.
+    var onPress: ((Card) -> Void)?
+    var onClick: ((Card) -> Void)?
+    /// Called when you did something that the tutorial can wait for.
+    var onDeed: ((Deed) -> Void)?
     /// Called when you click the wallpaper.
     var onWallpaper: (() -> Void)?
     /// Called when you let go of the edge of a window.
@@ -65,6 +70,7 @@ final class Controls {
         guard let card = scrolling else { return true }
         let before = card.goalDepth
         card.push(amount, under: point, head: scene.head, screen: scene.screen)
+        onDeed?(.pushed(abs(card.goalDepth - before)))
         if before > 0 && card.goalDepth == 0 {
             bringForward(card)
             raise(card)
@@ -101,6 +107,7 @@ final class Controls {
         if let card = scene.card(at: point)?.root {
             let spot = card.place.spot(under: point, head: scene.head, screen: scene.screen)
             hold = Hold(card: card, spot: spot, since: CACurrentMediaTime())
+            onPress?(card)
         } else {
             isOnWallpaper = true
         }
@@ -141,6 +148,7 @@ final class Controls {
         var clicked: Card?
         if let hold {
             if isClick(hold) { clicked = hold.card } else { hold.card.stay() }
+            if travelled > 40 { onDeed?(.moved) }
         } else if travelled <= 4 {
             clicked = resize?.card
         }
@@ -148,6 +156,8 @@ final class Controls {
         if let clicked, !clicked.isHidden {
             bringForward(clicked)
             raise(clicked)
+            onClick?(clicked)
+            onDeed?(.clicked)
         }
         // A drag over the wallpaper is not a click.
         if isOnWallpaper && travelled <= 4 { onWallpaper?() }

@@ -18,7 +18,7 @@ struct SettingsView: View {
             footer
         }
         .padding(20)
-        .frame(width: 348)
+        .frame(width: 380)
         .glassSheet(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .padding(SettingsPanel.edge)
         .task(id: settings.isOpen) { await loadPreviews() }
@@ -85,6 +85,10 @@ struct SettingsView: View {
         HStack {
             Button { settings.recentre() } label: { Label("Recenter", systemImage: "scope") }
                 .help("Use where your head is now as the middle")
+            Spacer()
+            Button { settings.startTutorial() } label: { Label("Tutorial", systemImage: "play.circle") }
+                .help("Shows you everything that you can do")
+                .disabled(settings.paused)
             Spacer()
             Button { settings.quit() } label: { Label("Quit", systemImage: "power") }
                 .help("Control + Option + Q")
@@ -183,6 +187,7 @@ private struct AddTile: View {
 /// glass. Real glass would have to be drawn again for every movement behind it.
 /// This is only the picture. `GearView` handles the mouse, so a drag is never also a click.
 struct GearButton: View {
+    @ObservedObject var settings: AppSettings
     let press: () -> Void
 
     var body: some View {
@@ -197,6 +202,7 @@ struct GearButton: View {
                     lineWidth: 1
                 )
             }
+            .overlay { if settings.isPointedOut { Wave() } }
             .contentShape(Circle())
             .help("Click for the settings, drag to move")
             // For people who use the Mac without a mouse.
@@ -204,6 +210,20 @@ struct GearButton: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { press() }
             .padding(SettingsPanel.edge)
+    }
+}
+
+/// A ring that grows and fades, again and again: look here.
+private struct Wave: View {
+    @State private var isBig = false
+
+    var body: some View {
+        Circle()
+            .stroke(Color.white, lineWidth: 2.5)
+            .scaleEffect(isBig ? 1.55 : 1)
+            .opacity(isBig ? 0 : 1)
+            .animation(.easeOut(duration: 1.2).repeatForever(autoreverses: false), value: isBig)
+            .onAppear { isBig = true }
     }
 }
 

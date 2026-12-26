@@ -49,12 +49,12 @@ final class Card {
     var spot: Spot?
 
     /// 0 is the front window, 1 is the one under it, and so on.
-    var order = 0
+    var order = 0 { didSet { if order != oldValue { isChanged = true } } }
     /// When we asked macOS to bring the real window to the front.
     var raisedAt = 0.0
     var wantsRaise = false
     /// The window that this pop-up list or dialog belongs to. It moves with it.
-    weak var parent: Card?
+    weak var parent: Card? { didSet { if parent !== oldValue { isChanged = true } } }
     var root: Card { parent?.root ?? self }
 
     /// False when the picture may be old, because we stopped copying the window.
@@ -116,6 +116,11 @@ final class Card {
         hasNewPicture = true
         if !isOld { isFresh = true }
         if radius == nil { radius = Corner.radius(of: picture, width: size.width) }
+    }
+
+    /// True when the picture has at least this many pixels.
+    func isSharp(for pixels: CGSize) -> Bool {
+        (texture?.texture.width ?? 0) >= Int(pixels.width)
     }
 
     /// True once for every new picture that you can see.

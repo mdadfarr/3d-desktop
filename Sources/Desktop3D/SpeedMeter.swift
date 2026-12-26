@@ -1,7 +1,7 @@
 import Foundation
 
-/// Measures how fast everything is. Once a second it writes one line to `.build/speed.txt`.
-/// It writes only these numbers, nothing about your windows.
+/// Measures how fast everything is. It writes one line to `.build/speed.txt` every second, and
+/// after every click on a window. It writes only times, nothing about your windows.
 final class SpeedMeter: @unchecked Sendable {
     static let shared = SpeedMeter()
 
@@ -10,13 +10,16 @@ final class SpeedMeter: @unchecked Sendable {
         var work = 0.0, longestWork = 0.0, ticks = 0
         var chip = 0.0, chipCount = 0
         var look = 0.0, looks = 0
-        var pictures = 0
+        var pictures = 0, samePictures = 0
     }
 
     private let lock = NSLock()
     private var numbers = Numbers()
     private var wasWanted = false
-    private var lines: [String] = []
+    // Only used on the disk queue.
+    private let disk = DispatchQueue(label: "speed log", qos: .utility)
+    private var file: FileHandle?
+    private var written = 0
     private var lastProcessor = 0.0
     private var lastReport = Date()
     private var sharp = 1.0
@@ -53,6 +56,11 @@ final class SpeedMeter: @unchecked Sendable {
         change { $0.pictures += 1 }
     }
 
+    /// A picture that was the same as the last one, so we didn't use it.
+    func samePicture() {
+        change { $0.samePictures += 1 }
+    }
+
     /// Call this once a second. Returns a short text for the settings.
     func report() -> String {
         let now = change { numbers in
@@ -76,22 +84,24 @@ final class SpeedMeter: @unchecked Sendable {
         parts.append("chip " + milliseconds(chip) + " x \(now.chipCount)")
         parts.append("sharpness \(Int(sharpness * 100))%")
         parts.append("camera " + milliseconds(look) + " x \(now.looks)")
-        parts.append("window pictures \(now.pictures)")
+        parts.append("window pictures \(now.pictures) new, \(now.samePictures) same")
         parts.append("processor \(Int(load))%")
         parts.append("memory \(SpeedMeter.memory()) MB")
         parts.append("heat \(ProcessInfo.processInfo.thermalState.rawValue)")
-        let line = parts.joined(separator: " | ")
-        lines.append(line)
-        if lines.count > 600 { lines.removeFirst() }
-        save()
+        write(parts.joined(separator: " | "))
         return speed
     }
 
-    private func save() {
-        guard FileManager.default.fileExists(atPath: ".build") else { return }
-        let text = lines.joined(separator: "\n") + "\n"
-        DispatchQueue.global(qos: .utility).async {
-            try? text.write(toFile: ".build/speed.txt", atomically: false, encoding: .utf8)
+    /// Add one line to the file. It starts again after an hour, so it never gets big.
+    func write(_ line: String) {
+        disk.async {
+            if self.file == nil || self.written >= 3600 {
+                guard FileManager.default.createFile(atPath: ".build/speed.txt", contents: nil) else { return }
+                self.file = FileHandle(forWritingAtPath: ".build/speed.txt")
+                self.written = 0
+            }
+            try? self.file?.write(contentsOf: Data((line + "\n").utf8))
+            self.written += 1
         }
     }
 

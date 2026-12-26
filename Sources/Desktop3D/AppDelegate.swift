@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let tap = EventTap()
     private let settings = AppSettings()
     private var panel: SettingsPanel?
+    private var tutorial: Tutorial?
     private var watching: Set<AnyCancellable> = []
     /// The screen with the menu bar. The 3D view is on this one.
     private var screen: NSScreen!
@@ -26,9 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         QuitKey.install()
-        guard let first = NSScreen.screens.first else { return }
-        screen = first
-        screensInUse = allScreens()
+        guard findScreen() else { return }
         guard Permissions.canRecordScreen(), Permissions.canControlWindows() else { exit(1) }
         Watchdog.start()
 
@@ -45,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.places = places
         addSettings()
         places.start()
+        if !settings.hasSeenTutorial { tutorial?.start() }
 
         tracker.onSighting = { [weak self] in self?.moveHead($0, time: $1) }
         tracker.start { print($0) }
@@ -79,9 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Start over, the same as when you start the app.
     private func useNewScreen() {
         // No screen at all? Then macOS tells us again when there is one.
-        guard let first = NSScreen.screens.first else { return }
-        screen = first
-        screensInUse = allScreens()
+        guard findScreen() else { return }
         areScreensChanging = false
         memory.clear()
         head = Head()
@@ -89,8 +87,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tracker.checkCamera()
         wall = nil
         loadWall(settings.wallpaper)
-        panel?.move(to: first)
+        panel?.move(to: screen)
+        tutorial?.move(to: screen)
         places?.buildAgain()
+    }
+
+    /// Returns false when there is no screen.
+    private func findScreen() -> Bool {
+        guard let first = NSScreen.screens.first else { return false }
+        screen = first
+        screensInUse = allScreens()
+        return true
     }
 
     /// Which screens there are, where they are, and how big.
@@ -116,8 +123,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         place.controls.onWallpaper = { [weak self, weak place] in
             // The click that closes the settings only does that.
-            if self?.panel?.closedByClick != true { place?.desktop.sendBack() }
+            guard self?.panel?.closedByClick != true else { return }
+            place?.desktop.sendBack()
+            self?.tutorial?.did(.sentBack)
         }
+        place.controls.onDeed = { [weak self] in self?.tutorial?.did($0) }
         return place
     }
 
@@ -127,21 +137,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // First close the room, like when you turn it off.
             self?.tracker.turn(on: false)
             self?.panel?.close()
+            self?.tutorial?.stop()
             self?.places?.pause(true) { NSApp.terminate(nil) }
+        }
+        settings.startTutorial = { [weak self] in
+            self?.panel?.close()
+            self?.tutorial?.start()
         }
         settings.recentre = { [weak self] in self?.filter.recentre() }
         settings.$stillness.sink { [weak self] in self?.filter.stillness = $0 / 10 }.store(in: &watching)
         settings.$boost.sink { [weak self] in self?.filter.boost = $0 }.store(in: &watching)
-        settings.$spacing.sink { Layout.spacing = $0 }.store(in: &watching)
+        settings.$spacing.sink { [weak self] in
+            Layout.spacing = $0 // this also moves the back wall of a room
+            self?.places?.all.forEach { $0.scene.redraw() }
+        }.store(in: &watching)
         settings.$wallpaper.sink { [weak self] in self?.loadWall($0) }.store(in: &watching)
         settings.$paused.dropFirst().sink { [weak self] in self?.pause($0) }.store(in: &watching)
-        settings.$isOpen.sink { [weak self] in if $0 { self?.lookAtWallpaper() } }.store(in: &watching)
+        settings.$isOpen.sink { [weak self] isOpen in
+            guard isOpen else { return }
+            self?.lookAtWallpaper()
+            self?.tutorial?.did(.openedSettings)
+        }.store(in: &watching)
         panel = SettingsPanel(settings: settings, screen: screen)
+        tutorial = Tutorial(settings: settings, screen: screen) { [tap] in tap.place }
     }
 
     /// Off means really off: no scene, and no camera.
     private func pause(_ paused: Bool) {
         tracker.turn(on: !paused)
+        if paused { tutorial?.stop() }
         head = Head()
         filter.restart()
         if !paused && settings.wallpaper == WallpaperLibrary.macWallpaper {
@@ -155,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func moveHead(_ seen: Sighting?, time: Double) {
         guard let seen else { return } // no face: keep the last position
         head = filter.next(seen, time: time)
+        tutorial?.see(head)
         for place in places?.all ?? [] { place.scene.glide.aim(at: head, passed: time - lastSeen) }
         lastSeen = time
     }

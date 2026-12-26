@@ -58,6 +58,8 @@ final class Place {
         controls.realWindow = { [weak desktop] in desktop?.realWindow(at: $0) }
         controls.ceiling = openArea.minY
         controls.onResized = { [weak desktop] in desktop?.copyAgain($0) }
+        controls.onPress = { WindowRaiser.prepare(pid: $0.pid, frame: $0.realFrame) }
+        controls.onClick = { [weak desktop] in desktop?.bring($0) }
         controls.onRaise = { WindowRaiser.raise(pid: $0.pid, frame: $0.realFrame) }
         scene.onHead = { [weak controls] in controls?.follow() }
         scene.onTick = { [weak desktop] in desktop?.tick() }
