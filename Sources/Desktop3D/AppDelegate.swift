@@ -47,6 +47,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         addSettings()
         places.start()
         if !settings.hasSeenTutorial { tutorial?.start() }
+        Task {
+            // Get the settings ready before you open them. But first let the opening finish.
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            if settings.macPicture == nil { lookAtWallpaper() }
+            await panel?.prepare()
+        }
 
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in SpeedMeter.shared.report() }
         print("Press Control + Option + Q to quit.")
@@ -243,7 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var picture = await MacWallpaper.picture(size: size, scale: scale)
             if picture == nil { picture = MacWallpaper.picture(from: WallpaperLibrary.files(of: WallpaperLibrary.macWallpaper).first) }
             guard let picture else { return }
-            settings.macPicture = MacWallpaper.small(picture)
+            settings.macPicture = await Task.detached(priority: .userInitiated) { MacWallpaper.small(picture) }.value
 
             // The room needs it only when you chose this wallpaper. And don't change it halfway
             // through the opening.

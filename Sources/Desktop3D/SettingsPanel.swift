@@ -31,6 +31,11 @@ final class SettingsPanel {
         panel.show(view)
     }
 
+    /// Get the pictures ready, so the settings can open at once.
+    func prepare() async {
+        await pages.loadPictures(.utility)
+    }
+
     /// Two fingers to the side on the picture bring the next wallpaper.
     private func scroll(_ event: NSEvent) {
         let fromTop = panel.frame.height - SettingsPanel.edge - event.locationInWindow.y
@@ -124,7 +129,7 @@ final class SettingsPanel {
 
     private func fade(to alpha: CGFloat) {
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.18
+            context.duration = alpha > 0 ? 0.1 : 0.18
             panel.animator().alphaValue = alpha
         }
     }

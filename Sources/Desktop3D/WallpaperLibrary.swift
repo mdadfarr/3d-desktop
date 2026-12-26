@@ -40,8 +40,38 @@ enum WallpaperLibrary {
         return []
     }
 
-    /// A small picture of the whole wallpaper. This takes a moment, so don't do it on the main thread.
+    /// A small picture of the whole wallpaper, for the settings. Making it can take a second,
+    /// because the real pictures are big. So it is made only once, and kept for the next time.
     nonisolated static func preview(of files: [URL]) -> CGImage? {
+        guard !files.isEmpty else { return nil }
+        let kept = keptPreview(of: files)
+        if let source = CGImageSourceCreateWithURL(kept as CFURL, nil),
+           let image = CGImageSourceCreateImageAtIndex(source, 0, nil) { return image }
+
+        guard let image = makePreview(of: files) else { return nil }
+        try? FileManager.default.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let file = CGImageDestinationCreateWithURL(kept as CFURL, "public.jpeg" as CFString, 1, nil) {
+            CGImageDestinationAddImage(file, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+            CGImageDestinationFinalize(file)
+        }
+        return image
+    }
+
+    /// Where the small picture is kept. When you change a wallpaper, it gets another name, so
+    /// you never see an old one.
+    nonisolated private static func keptPreview(of files: [URL]) -> URL {
+        var number: UInt64 = 14_695_981_039_346_656_037
+        for file in files {
+            let facts = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            let text = "\(file.path) \(facts?.fileSize ?? 0) \(facts?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+            for byte in text.utf8 { number = (number ^ UInt64(byte)) &* 1_099_511_628_211 }
+        }
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("3D Desktop")
+            .appendingPathComponent(String(number, radix: 16) + ".jpg")
+    }
+
+    nonisolated private static func makePreview(of files: [URL]) -> CGImage? {
         let size = CGSize(width: 720, height: 340)
         guard let context = CGContext(
             data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,

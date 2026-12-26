@@ -8,6 +8,7 @@ final class WallpaperPages: ObservableObject {
     @Published private(set) var previews: [String: CGImage] = [:]
     @Published private(set) var page = 0
     private let settings: AppSettings
+    private var making: Set<String> = []
     // For two fingers on the trackpad.
     private var swiped: CGFloat = 0
     private var hasTurned = false
@@ -23,10 +24,18 @@ final class WallpaperPages: ObservableObject {
     /// Called each time the settings open, because you may have added a wallpaper.
     func load() async {
         refresh()
+        await loadPictures(.userInitiated)
+    }
+
+    /// Also called shortly after the start, so the pictures are ready before you open the settings.
+    func loadPictures(_ priority: TaskPriority) async {
         // First the one that you see.
-        for name in [settings.wallpaper] + names where previews[name] == nil && name != WallpaperLibrary.macWallpaper {
+        for name in [settings.wallpaper] + names {
+            guard previews[name] == nil, !making.contains(name), name != WallpaperLibrary.macWallpaper else { continue }
+            making.insert(name)
             let files = WallpaperLibrary.files(of: name)
-            previews[name] = await Task.detached(priority: .userInitiated) { WallpaperLibrary.preview(of: files) }.value
+            previews[name] = await Task.detached(priority: priority) { WallpaperLibrary.preview(of: files) }.value
+            making.remove(name)
         }
     }
 
