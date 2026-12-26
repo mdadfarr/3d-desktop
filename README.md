@@ -12,7 +12,7 @@ swift run -c release
 
 macOS asks for three permissions for your terminal app:
 
-- **Camera**, to see where your head is. The flat mode doesn't need it
+- **Camera**, to see where your head is. You don't need it when you turn 3D off
 - **Screen Recording**, to copy your windows
 - **Accessibility**, to catch clicks and scrolls
 
@@ -35,14 +35,14 @@ The first time, a short tutorial shows you what you can do.
 
 Click the **round button with the gear** to open the settings. It starts at the top right of the screen, and you can drag it anywhere:
 
-- **The switch at the top** turns the 3D view on and off. When it is off, the camera is off too. When you turn it on, your desktop opens up into a room. When you turn it off, it closes again
-- **3D or Flat:** in 3D, the view moves with your head. In Flat it stays still and the camera is off, but you can still push, pull and move windows
-- **Wallpaper:** choose a 3D wallpaper, or add your own. **My Mac wallpaper** turns your normal wallpaper into a room
-- **Head Movement:** how much you see when you lean
-- **Window Depth:** how far apart the windows are
+- **The picture at the top** is your wallpaper. Swipe over it with two fingers, or click its left or right side, to choose another one. **My Mac wallpaper** turns your normal wallpaper into a room. The last page is a big plus, for your own
+- **Movement:** how much you see when you lean
+- **Depth:** how far apart the windows are
 - **Stillness:** how far your head must move before the view moves
+- **3D:** when it is on, the view moves with your head. When it is off, the view stays still and the camera is off, but you can still push, pull and move windows
 - **Recenter** uses where your head is now as the middle
 - **Tutorial** plays the tutorial again
+- **Turn off** closes the room and turns the camera off, so you have your normal desktop. Then you can turn it on again, or quit
 
 ## Make your own 3D wallpaper
 
@@ -56,7 +56,7 @@ Pictures/3D Wallpapers/
     3 Trees.png       the nearest
 ```
 
-1. In the settings, click **Add Your Own**. This opens the folder, with an example in it.
+1. In the settings, go to the last page of the picture and click the plus. This opens the folder, with an example in it.
 2. Copy the example and replace the pictures. Make them all the same size, such as 3200 x 1800.
 3. Open the settings again and choose your wallpaper.
 

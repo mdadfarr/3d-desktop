@@ -29,6 +29,13 @@ final class GlassWindow: NSPanel {
 }
 
 final class ClickableHostingView<Content: View>: NSHostingView<Content> {
+    /// Called when you scroll on it.
+    var onScroll: ((NSEvent) -> Void)?
+
+    override func scrollWheel(with event: NSEvent) {
+        if let onScroll { onScroll(event) } else { super.scrollWheel(with: event) }
+    }
+
     // Work on the first click, even when another app is active.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

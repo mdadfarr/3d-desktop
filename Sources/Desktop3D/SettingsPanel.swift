@@ -8,6 +8,7 @@ final class SettingsPanel {
     static let edge: CGFloat = 14
 
     private let settings: AppSettings
+    private let pages: WallpaperPages
     private var screen: NSScreen
     // Above everything in the scene.
     private let button = GlassWindow(level: .statusBar)
@@ -15,6 +16,7 @@ final class SettingsPanel {
 
     init(settings: AppSettings, screen: NSScreen) {
         self.settings = settings
+        pages = WallpaperPages(settings: settings)
         self.screen = screen
 
         let gear = GearView(rootView: GearButton(settings: settings) { [weak self] in self?.toggle() })
@@ -23,7 +25,16 @@ final class SettingsPanel {
         button.show(gear)
         placeButton()
 
-        panel.show(ClickableHostingView(rootView: SettingsView(settings: settings)))
+        let view = ClickableHostingView(rootView: SettingsView(settings: settings, pages: pages))
+        view.onScroll = { [weak self] in self?.scroll($0) }
+        panel.appearance = NSAppearance(named: .darkAqua) // white text on dark glass
+        panel.show(view)
+    }
+
+    /// Two fingers to the side on the picture bring the next wallpaper.
+    private func scroll(_ event: NSEvent) {
+        let fromTop = panel.frame.height - SettingsPanel.edge - event.locationInWindow.y
+        if fromTop < WallpaperPicker.height { pages.swipe(event) }
     }
 
     /// You connected or removed a monitor.

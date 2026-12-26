@@ -42,7 +42,7 @@ enum WallpaperLibrary {
 
     /// A small picture of the whole wallpaper. This takes a moment, so don't do it on the main thread.
     nonisolated static func preview(of files: [URL]) -> CGImage? {
-        let size = CGSize(width: 240, height: 150)
+        let size = CGSize(width: 720, height: 340)
         guard let context = CGContext(
             data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
@@ -50,7 +50,7 @@ enum WallpaperLibrary {
         context.interpolationQuality = .high
         let options = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: 520,
+            kCGImageSourceThumbnailMaxPixelSize: 1100,
         ] as [CFString: Any] as CFDictionary
         for file in files {
             guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),

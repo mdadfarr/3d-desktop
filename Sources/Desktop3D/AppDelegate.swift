@@ -48,12 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         places.start()
         if !settings.hasSeenTutorial { tutorial?.start() }
 
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [settings] _ in
-            let speed = SpeedMeter.shared.report()
-            MainActor.assumeIsolated {
-                if settings.isOpen { settings.speed = speed }
-            }
-        }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in SpeedMeter.shared.report() }
         print("Press Control + Option + Q to quit.")
     }
 
@@ -228,6 +223,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if files.isEmpty { files = WallpaperLibrary.files(of: WallpaperLibrary.standard) }
         let widest = Int(Double(screen.frame.width * screen.backingScaleFactor) * Wall.extra)
         Task { [files] in
+            // When you go through the wallpapers fast, load only the one where you stop.
+            if wall != nil { try? await Task.sleep(nanoseconds: 300_000_000) }
+            guard asked == wallsAsked else { return }
             let new = await Task.detached(priority: .userInitiated) { Wall.load(files, widest: widest) }.value
             // Did you choose another one in the meantime?
             guard asked == wallsAsked, let new else { return }

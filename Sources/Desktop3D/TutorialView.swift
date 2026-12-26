@@ -286,13 +286,16 @@ private struct TutorialDrawing {
         guard open > 0 else { return }
         var faded = context
         faded.opacity *= open
-        faded.fill(bar(104, 30, 56, 62, round: 8), with: .color(.white.opacity(0.88)))
-        faded.fill(bar(109, 36, 14, 10, round: 3), with: .color(blue))
-        faded.fill(bar(125, 36, 14, 10, round: 3), with: .color(orange))
-        faded.fill(bar(141, 36, 14, 10, round: 3), with: .color(green))
-        for (y, knob) in [(55.0, 120.0), (66.0, 144.0), (77.0, 131.0)] {
-            faded.fill(bar(109, y, 46, 2.4, round: 1.2), with: .color(.black.opacity(0.2)))
-            faded.fill(circle(knob, y + 1.2, 3.2), with: .color(blue))
+        let glass = Color.black.opacity(0.45)
+        faded.fill(bar(104, 30, 56, 25, round: 6), with: .color(orange))
+        faded.fill(bar(104, 58, 56, 19, round: 6), with: .color(glass))
+        for (y, knob) in [(62.0, 134.0), (67.0, 128.0), (72.0, 121.0)] {
+            faded.fill(bar(110, y, 44, 1.6, round: 0.8), with: .color(.white.opacity(0.5)))
+            faded.fill(circle(knob, y + 0.8, 1.9), with: .color(.white))
+        }
+        faded.fill(bar(104, 80, 20, 13, round: 5), with: .color(.white.opacity(0.9)))
+        for left in [127.0, 138.5, 150.0] {
+            faded.fill(bar(left, 80, 10, 13, round: 4), with: .color(glass))
         }
     }
 }

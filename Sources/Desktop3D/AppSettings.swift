@@ -19,20 +19,19 @@ final class AppSettings: ObservableObject {
     var gear: CGPoint { didSet { save([Double(gear.x), Double(gear.y)], as: "gear") } }
     /// True when you have finished or closed the tutorial.
     var hasSeenTutorial: Bool { didSet { save(hasSeenTutorial, as: "hasSeenTutorial") } }
+    /// True when you turned it off. Then you have your normal desktop.
     @Published var paused = false
     /// True while you see the settings.
     @Published var isOpen = false
     /// True while the tutorial shows you where the settings button is.
     @Published var isPointedOut = false
-    /// How smooth it is now, such as "60 fps".
-    @Published var speed = ""
     /// A small picture of your own Mac wallpaper, as it is now.
     @Published var macPicture: CGImage?
     /// Called when you press "Tutorial".
     var startTutorial: () -> Void = {}
     /// Called when you press "Quit".
     var quit: () -> Void = {}
-    /// Called when you press "Use This as the Middle".
+    /// Called when you press "Recenter".
     var recentre: () -> Void = {}
 
     init() {

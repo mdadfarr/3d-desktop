@@ -61,8 +61,8 @@ final class SpeedMeter: @unchecked Sendable {
         change { $0.samePictures += 1 }
     }
 
-    /// Call this once a second. Returns a short text for the settings.
-    func report() -> String {
+    /// Call this once a second.
+    func report() {
         let now = change { numbers in
             defer { numbers = Numbers() }
             return numbers
@@ -89,7 +89,6 @@ final class SpeedMeter: @unchecked Sendable {
         parts.append("memory \(SpeedMeter.memory()) MB")
         parts.append("heat \(ProcessInfo.processInfo.thermalState.rawValue)")
         write(parts.joined(separator: " | "))
-        return speed
     }
 
     /// Add one line to the file. It starts again after an hour, so it never gets big.

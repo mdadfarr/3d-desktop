@@ -26,7 +26,7 @@ enum MacWallpaper {
 
     /// A small copy for the settings.
     static func small(_ picture: CGImage) -> CGImage? {
-        let width = 240, height = max(1, picture.height * 240 / max(1, picture.width))
+        let width = 720, height = max(1, picture.height * 720 / max(1, picture.width))
         let canvas = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue

@@ -1,208 +1,162 @@
 import SwiftUI
 
-/// What you see in the settings: one sheet of Liquid Glass.
+/// What you see in the settings: a few separate pieces of glass.
 struct SettingsView: View {
-    @ObservedObject var settings: AppSettings
-    @State private var wallpapers: [String] = []
-    @State private var previews: [String: CGImage] = [:]
+    static let width: CGFloat = 348
 
-    init(settings: AppSettings) {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var pages: WallpaperPages
+
+    private let tile = RoundedRectangle(cornerRadius: 24, style: .continuous)
+
+    init(settings: AppSettings, pages: WallpaperPages) {
         self.settings = settings
+        self.pages = pages
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            header
-            modePicker
-            wallpaperPicker
+        VStack(spacing: 10) {
+            WallpaperPicker(settings: settings, pages: pages)
             sliders
-            footer
+            buttons
         }
-        .padding(20)
-        .frame(width: 380)
-        .glassSheet(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .frame(width: SettingsView.width)
+        .font(.system(size: 13))
+        .foregroundStyle(Color.white)
+        .glassGroup()
+        // You hardly see this. Without it, a click between two tiles would go to the window below.
+        .background(Color.black.opacity(0.06), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .padding(SettingsPanel.edge)
-        .task(id: settings.isOpen) { await loadPreviews() }
+        .task(id: settings.isOpen) { if settings.isOpen { await pages.load() } }
     }
 
-    private var header: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("3D Desktop").font(.title2.weight(.semibold))
-                Text(status).font(.callout).foregroundStyle(.secondary).monospacedDigit()
-            }
-            Spacer()
-            Toggle("3D Desktop", isOn: Binding(get: { !settings.paused }, set: { settings.paused = !$0 }))
-                .toggleStyle(.switch)
-                .controlSize(.large)
-                .labelsHidden()
-        }
-    }
-
-    private var status: String {
-        if settings.paused { return "Off · camera off" }
-        if !settings.is3D { return "On · camera off" }
-        return settings.speed.isEmpty ? "On" : "On · \(settings.speed)"
-    }
-
-    private var modePicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Picker("Mode", selection: $settings.is3D) {
-                Text("3D").tag(true)
-                Text("Flat").tag(false)
-            }
-            .pickerStyle(.segmented)
-            .controlSize(.large)
-            .labelsHidden()
-            Text(settings.is3D ? "The view moves with your head." : "The view stays still. The camera is off.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-    }
-
-    private var wallpaperPicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Wallpaper").font(.headline)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach(wallpapers, id: \.self) { name in
-                        let isMac = name == WallpaperLibrary.macWallpaper
-                        WallpaperTile(name: name, picture: isMac ? settings.macPicture : previews[name], isChosen: settings.wallpaper == name) {
-                            settings.wallpaper = name
-                        }
-                    }
-                    AddTile { WallpaperLibrary.openFolder() }
-                }
-                .padding(3)
-            }
-            .padding(-3)
-        }
-    }
+    /// True when the view follows your head now.
+    private var isMoving: Bool { settings.is3D && !settings.paused }
 
     private var sliders: some View {
-        VStack(spacing: 14) {
-            SettingSlider(
-                title: "Head Movement", symbol: "arrow.left.and.right",
-                value: $settings.boost, range: 1...3, label: String(format: "%.1f×", settings.boost)
-            )
-            .disabled(!settings.is3D)
-            .opacity(settings.is3D ? 1 : 0.4)
-            SettingSlider(
-                title: "Window Depth", symbol: "square.3.layers.3d",
-                value: $settings.spacing, range: 0.4...1.8, label: "\(Int((settings.spacing * 100).rounded()))%"
-            )
-            SettingSlider(
-                title: "Stillness", symbol: "hand.raised",
-                value: $settings.stillness, range: 0...20, label: "\(Int(settings.stillness.rounded())) mm"
-            )
-            .disabled(!settings.is3D)
-            .opacity(settings.is3D ? 1 : 0.4)
+        VStack(spacing: 2) {
+            SlimSlider(title: "Movement", value: $settings.boost, range: 1...3, isOn: isMoving)
+                .help("How much you see when you lean")
+            SlimSlider(title: "Depth", value: $settings.spacing, range: 0.4...1.8, isOn: !settings.paused)
+                .help("How far apart the windows are")
+            SlimSlider(title: "Stillness", value: $settings.stillness, range: 0...20, isOn: isMoving)
+                .help("How far your head must move before the view moves")
         }
-        .padding(14)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 11)
+        .glassTile(in: tile)
     }
 
-    private var footer: some View {
-        HStack {
-            Button { settings.recentre() } label: { Label("Recenter", systemImage: "scope") }
+    private var buttons: some View {
+        HStack(spacing: 10) {
+            modeButton
+            smallButton("Recenter", "scope") { settings.recentre() }
+                .disabled(!isMoving)
                 .help("Use where your head is now as the middle")
-                .disabled(!settings.is3D)
-            Spacer()
-            Button { settings.startTutorial() } label: { Label("Tutorial", systemImage: "play.circle") }
-                .help("Shows you everything that you can do")
-                .disabled(settings.paused)
-            Spacer()
-            Button { settings.quit() } label: { Label("Quit", systemImage: "power") }
-                .help("Control + Option + Q")
+            if settings.paused {
+                smallButton("Quit", "xmark") { settings.quit() }
+                    .help("Control + Option + Q")
+            } else {
+                smallButton("Tutorial", "play.circle") { settings.startTutorial() }
+                    .help("Shows you everything that you can do")
+            }
+            smallButton(settings.paused ? "Turn on" : "Turn off", "power") { settings.paused.toggle() }
+                .help(settings.paused ? "Open the room again" : "Go back to your normal desktop, with the camera off")
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
     }
 
-    /// Look for wallpapers each time the settings open, because you may have added one.
-    private func loadPreviews() async {
-        wallpapers = WallpaperLibrary.names()
-        guard settings.isOpen else { return }
-        for name in wallpapers where previews[name] == nil && name != WallpaperLibrary.macWallpaper {
-            let files = WallpaperLibrary.files(of: name)
-            previews[name] = await Task.detached(priority: .utility) { WallpaperLibrary.preview(of: files) }.value
+    /// The big one. When 3D is off, the view stays still, and the camera is off too.
+    private var modeButton: some View {
+        Button { settings.is3D.toggle() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "cube").font(.system(size: 24))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("3D").font(.system(size: 16, weight: .semibold))
+                    Text(isMoving ? "On" : "Off").font(.system(size: 12))
+                }
+            }
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 66)
+            .foregroundStyle(isMoving ? Color.black.opacity(0.85) : Color.white)
+            .contentShape(tile)
         }
+        .buttonStyle(SoftPress())
+        .background(Color.white.opacity(isMoving ? 0.8 : 0), in: tile)
+        .glassTile(in: tile)
+        .disabled(settings.paused)
+        .animation(.easeOut(duration: 0.2), value: isMoving)
+        .help(settings.is3D ? "The view moves with your head" : "The view stays still, and the camera is off")
+        .accessibilityLabel("3D")
+        .accessibilityValue(isMoving ? "On" : "Off")
+    }
+
+    private func smallButton(_ title: String, _ symbol: String, press: @escaping () -> Void) -> some View {
+        Button(action: press) {
+            VStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 17, weight: .medium)).frame(height: 20)
+                Text(title).font(.system(size: 11)).lineLimit(1)
+            }
+            .frame(width: 66, height: 66)
+            .contentShape(tile)
+        }
+        .buttonStyle(SoftPress())
+        .glassTile(in: tile)
     }
 }
 
-private struct SettingSlider: View {
+/// A thin line with a knob, and its name in front of it.
+private struct SlimSlider: View {
     let title: String
-    let symbol: String
     @Binding var value: Double
     let range: ClosedRange<Double>
-    let label: String
+    let isOn: Bool
+
+    private let knob: CGFloat = 16
 
     var body: some View {
-        VStack(spacing: 5) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol).frame(width: 18).foregroundStyle(.secondary)
-                Text(title)
-                Spacer()
-                Text(label).foregroundStyle(.secondary).monospacedDigit()
-            }
-            .font(.callout)
-            Slider(value: $value, in: range).labelsHidden()
+        HStack(spacing: 14) {
+            Text(title).frame(width: 66, alignment: .leading)
+            GeometryReader { area in line(in: area.size) }
         }
+        .frame(height: 28)
+        .opacity(isOn ? 1 : 0.4)
+        .allowsHitTesting(isOn)
+        // For people who use the Mac without a mouse.
+        .accessibilityRepresentation {
+            Slider(value: $value, in: range) { Text(title) }.disabled(!isOn)
+        }
+    }
+
+    private func line(in size: CGSize) -> some View {
+        let room = max(size.width - knob, 1)
+        let place = CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound)) * room
+        return ZStack(alignment: .leading) {
+            Capsule().fill(Color.white.opacity(0.34)).frame(height: 4)
+            Capsule().fill(Color.white).frame(width: place + knob / 2, height: 4)
+            Circle().fill(Color.white)
+                .frame(width: knob, height: knob)
+                .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
+                .offset(x: place)
+        }
+        .frame(width: size.width, height: size.height)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+            let part = min(max((drag.location.x - knob / 2) / room, 0), 1)
+            value = range.lowerBound + Double(part) * (range.upperBound - range.lowerBound)
+        })
     }
 }
 
-private struct WallpaperTile: View {
-    let name: String
-    let picture: CGImage?
-    let isChosen: Bool
-    let choose: () -> Void
+/// Gets a bit smaller while you press it.
+struct SoftPress: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
 
-    var body: some View {
-        Button(action: choose) {
-            VStack(spacing: 5) {
-                ZStack {
-                    Rectangle().fill(Color.primary.opacity(0.08))
-                    if let picture {
-                        Image(decorative: picture, scale: 2).resizable().scaledToFill()
-                    }
-                }
-                .frame(width: 96, height: 60)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(isChosen ? Color.accentColor : Color.white.opacity(0.2), lineWidth: isChosen ? 3 : 1)
-                }
-                Text(name)
-                    .font(.caption)
-                    .foregroundStyle(isChosen ? HierarchicalShapeStyle.primary : HierarchicalShapeStyle.secondary)
-                    .lineLimit(1)
-                    .frame(width: 96)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct AddTile: View {
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            VStack(spacing: 5) {
-                Image(systemName: "plus")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 96, height: 60)
-                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                Text("Add Your Own").font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(width: 96)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("Opens the folder for your 3D wallpapers")
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .opacity(isEnabled ? 1 : 0.4)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -257,7 +211,24 @@ extension View {
         if #available(macOS 26.0, *) {
             glassEffect(.regular, in: shape)
         } else {
-            background(.regularMaterial, in: shape)
+            background(.thinMaterial, in: shape)
+        }
+    }
+
+    /// Glass that is a tiny bit dark, so you can read white text on it, also over a white window.
+    func glassTile<S: InsettableShape>(in shape: S) -> some View {
+        background(Color.black.opacity(0.16), in: shape)
+            .overlay { shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 1).allowsHitTesting(false) }
+            .glassSheet(in: shape)
+    }
+
+    /// Lets macOS draw all pieces of glass in one go, which is faster.
+    @ViewBuilder
+    func glassGroup() -> some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: 0) { self }
+        } else {
+            self
         }
     }
 }

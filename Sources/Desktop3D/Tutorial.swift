@@ -213,7 +213,7 @@ final class Tutorial: ObservableObject {
         switch step {
         case .lean:
             if CACurrentMediaTime() - lastFace > 3 {
-                return "The camera can't see your face. Is there enough light? Without a camera, choose Flat in the settings."
+                return "The camera can't see your face. Is there enough light? Without a camera, turn 3D off in the settings."
             }
             if hasLeaned.left != hasLeaned.right { return "Good. Now lean to the other side." }
             return "Lean to the left, and then to the right. You can see what is behind your windows."
