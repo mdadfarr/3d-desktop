@@ -229,7 +229,6 @@ final class SceneView: NSView {
         ownHead = glide.next(after: ownHead, passed: passed)
         head = ownHead
         head.x += opening?.lean ?? 0
-        head.z -= opening?.closer ?? 0
         if let closing {
             // Look from the middle again. Flat things look the same from everywhere.
             head.x *= closing.open

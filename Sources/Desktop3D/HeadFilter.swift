@@ -94,6 +94,9 @@ struct HeadFilter {
     var boost = 2.0
     /// How far you must move before the view moves, in cm.
     var stillness = 0.6
+    /// While this is true, the view stays in the middle. After that, it follows you from where
+    /// your head is then.
+    var isWaiting = false
     private var x = OneEuro()
     private var y = OneEuro()
     private var gap = OneEuro(calm: 0.25, speedUp: 0.006)
@@ -136,6 +139,7 @@ struct HeadFilter {
             y: y.next(seen.y, passed: passed),
             eyeGap: gap.next(seen.eyeGap, passed: passed)
         )
+        if isWaiting && middle != nil { recentre() }
         if let middle {
             let now = still.next(calm, startMove: stillness, time: time, passed: passed)
             shown = Head(
@@ -153,7 +157,7 @@ struct HeadFilter {
                 y: shownBefore.y * left,
                 z: Head.normalDistance + (shownBefore.z - Head.normalDistance) * left
             )
-            if time - since >= 1.2 {
+            if time - since >= 1.2 && !isWaiting {
                 // Start again from exactly this position. Then the view can't jump.
                 still = StillHead()
                 middle = still.next(calm, startMove: stillness, time: time, passed: passed)

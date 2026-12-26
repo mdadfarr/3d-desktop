@@ -18,7 +18,10 @@ struct Opening {
     static let pace = 6.0
     static let pacedBack = 3.5
 
-    private static let leanTime = 3.2
+    private static let leanTime = 3.8
+    /// How far the view leans to each side, in cm. Only a little, to show that the windows can
+    /// move. It only goes left and right, because then nothing moves up or down.
+    private static let leanSize = 4.0
     private var time = 0.0
     private let leanStart: Double
     private let hasLean: Bool
@@ -26,13 +29,13 @@ struct Opening {
     /// Without a lean, for the flat mode, it ends when the last window has arrived.
     init(windows: Int, hasLean: Bool) {
         self.hasLean = hasLean
-        // Lean when the last window is almost at its place.
-        leanStart = Opening.firstWindow + Double(windows) * Opening.between + Opening.lastWaits + 0.7
+        // Lean when the last window is at its place. Two movements at once look messy.
+        leanStart = Opening.firstWindow + Double(windows) * Opening.between + Opening.lastWaits + 1.4
     }
 
     mutating func step(_ passed: Double) { time += passed }
 
-    var isOver: Bool { time > leanStart + (hasLean ? Opening.leanTime : 1) }
+    var isOver: Bool { time > leanStart + (hasLean ? Opening.leanTime : 0.2) }
 
     /// 0 is flat, 1 is a room.
     var open: Double {
@@ -44,15 +47,8 @@ struct Opening {
     var lean: Double {
         guard hasLean else { return 0 }
         let part = min(max((time - leanStart) / Opening.leanTime, 0), 1)
-        return -13 * sin(2 * .pi * part) * sin(.pi * part)
-    }
-
-    /// How far the view moves closer while it leans, in cm. Then near and far windows
-    /// move apart even more.
-    var closer: Double {
-        guard hasLean else { return 0 }
-        let part = min(max((time - leanStart) / Opening.leanTime, 0), 1)
-        return 8 * sin(.pi * part) * sin(.pi * part)
+        // The two waves together are 0.77 at most.
+        return -Opening.leanSize / 0.77 * sin(2 * .pi * part) * sin(.pi * part)
     }
 }
 

@@ -202,6 +202,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func moveHead(_ seen: Sighting?, time: Double) {
         guard let seen, settings.is3D else { return } // no face: keep the last position
+        // The opening moves the view itself. Your own movement on top of that would be too much.
+        filter.isWaiting = tap.place?.scene.isOpening == true
         head = filter.next(seen, time: time)
         tutorial?.see(head)
         for place in places?.all ?? [] { place.scene.glide.aim(at: head, passed: time - lastSeen) }
