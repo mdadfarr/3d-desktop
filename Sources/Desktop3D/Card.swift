@@ -25,6 +25,13 @@ struct Spot {
     var isByHand: Bool
 }
 
+/// A place that the opening chose for a window.
+struct Stage {
+    let x: Double // where you see its middle, in cm from the middle of the screen
+    let y: Double
+    let share: Double // how much it moves with your head: 0 is the glass, 1 is endlessly far away
+}
+
 /// One window in the 3D scene: a picture, and its place in the room.
 @MainActor
 final class Card {
@@ -45,6 +52,8 @@ final class Card {
     var side = 0.0
     /// Which distance `Layout` gave it. It keeps that number until it closes. 0 is none yet.
     var slot = 0
+    /// Its place from the opening, if it was there then.
+    var stage: Stage?
     /// Where it was before you brought it to the front. It goes back to the same place.
     var spot: Spot?
 
@@ -192,20 +201,20 @@ final class Card {
         jump(depth: 0, byHand: spot.isByHand)
         go(to: spot)
         wait = seconds
-        setPace(Opening.pace)
+        setPace(Opening.pace, back: Opening.pacedBack)
     }
 
     /// For the closing: go back to your real place, a bit later.
     func flyToGlass(after seconds: Double) {
         go(depth: 0, offset: .zero)
         wait = seconds
-        setPace(Closing.pace)
+        setPace(Closing.pace, back: Closing.pace)
     }
 
-    func setPace(_ strength: Double) {
-        right.strength = strength
-        down.strength = strength
-        back.strength = strength
+    func setPace(_ sideways: Double, back backwards: Double) {
+        right.strength = sideways
+        down.strength = sideways
+        back.strength = backwards
     }
 
     /// Stop moving, and be where it was going.

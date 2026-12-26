@@ -11,6 +11,7 @@ final class Memory {
         let slot: Int
         let side: Double
         let spot: Spot?
+        let stage: Stage?
         let picture: CVPixelBuffer?
     }
 

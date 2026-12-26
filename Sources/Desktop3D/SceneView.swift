@@ -128,11 +128,12 @@ final class SceneView: NSView {
     }
 
     /// Put every window flat at its real place, and let them fly away one by one.
-    /// The farthest goes first, so no window has to fly through another one.
+    /// The one at the bottom of the pile goes first, and the one in front goes last.
     func playOpening() {
-        let flying = cards.filter { $0.parent == nil && $0.goalDepth > 0 }.sorted { $0.goalDepth > $1.goalDepth }
+        let flying = cards.filter { $0.parent == nil && $0.goalDepth > 0 }.sorted { $0.order > $1.order }
         for (place, card) in flying.enumerated() {
-            card.flyFromGlass(after: Opening.firstWindow + Double(place) * Opening.between)
+            let more = place == flying.count - 1 ? Opening.lastWaits : 0
+            card.flyFromGlass(after: Opening.firstWindow + Double(place) * Opening.between + more)
         }
         opening = Opening(windows: flying.count, hasLean: Layout.is3D)
         redraw()
@@ -173,7 +174,7 @@ final class SceneView: NSView {
         if opening?.isOver == true {
             opening = nil
             isOpening = false
-            for card in cards { card.setPace(Spring.normal) }
+            for card in cards { card.setPace(Spring.normal, back: Spring.normal) }
         }
     }
 
@@ -191,6 +192,7 @@ final class SceneView: NSView {
         ownHead = glide.next(after: ownHead, passed: passed)
         head = ownHead
         head.x += opening?.lean ?? 0
+        head.z -= opening?.closer ?? 0
         if let closing {
             // Look from the middle again. Flat things look the same from everywhere.
             head.x *= closing.open

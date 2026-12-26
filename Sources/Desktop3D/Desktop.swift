@@ -217,6 +217,7 @@ final class Desktop {
         }
         front = main?.id
         // Don't move anything while you are dragging.
+        if first && scene.isOpening { Layout.setStage(for: scene.cards, screen: scene.screen) }
         if NSEvent.pressedMouseButtons == 0 || first { Layout.apply(to: scene.cards, screen: scene.screen) }
         if first { for card in scene.cards { card.finish() } }
         arrange(inFront)
@@ -351,6 +352,7 @@ final class Desktop {
             card.slot = old.slot
             card.side = old.side
             card.spot = old.spot
+            card.stage = old.stage
         } else if isBehind {
             card.jump(depth: 1) // `Layout` gives it a real place
         }
@@ -372,7 +374,7 @@ final class Desktop {
         guard card.parent == nil else { return }
         let item = Memory.Item(
             depth: card.goalDepth, offset: card.goalOffset, isByHand: card.isByHand,
-            slot: card.slot, side: card.side, spot: card.spot, picture: card.picture
+            slot: card.slot, side: card.side, spot: card.spot, stage: card.stage, picture: card.picture
         )
         memory.keep(item, for: card.id)
     }

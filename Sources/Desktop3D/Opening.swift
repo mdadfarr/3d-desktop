@@ -3,16 +3,22 @@ import Foundation
 /// The first seconds. You see your flat desktop, and then it opens up into a room:
 /// the wallpaper moves back, the windows fly to their places one by one, and at the end
 /// the view leans left and right once, so you see that it is really 3D.
+/// `Layout.setStage` chooses the places.
 struct Opening {
     /// How long the scene takes to appear over your real desktop. Nothing moves yet.
     static let fade = 0.5
     /// When the first window flies away, and the time between two windows.
     static let firstWindow = 0.6
     static let between = 0.2
-    /// How fast the windows fly. Much slower than normal.
-    static let pace = 4.0
+    /// The window in front leaves last, and a bit later. Then all the others have already
+    /// moved to the side, and it can fly back between them.
+    static let lastWaits = 0.3
+    /// How fast the windows fly. Much slower than normal, and faster to the side than back, so
+    /// they don't go through each other.
+    static let pace = 6.0
+    static let pacedBack = 3.5
 
-    private static let leanTime = 2.6
+    private static let leanTime = 3.2
     private var time = 0.0
     private let leanStart: Double
     private let hasLean: Bool
@@ -21,7 +27,7 @@ struct Opening {
     init(windows: Int, hasLean: Bool) {
         self.hasLean = hasLean
         // Lean when the last window is almost at its place.
-        leanStart = Opening.firstWindow + Double(windows) * Opening.between + 0.7
+        leanStart = Opening.firstWindow + Double(windows) * Opening.between + Opening.lastWaits + 0.7
     }
 
     mutating func step(_ passed: Double) { time += passed }
@@ -38,7 +44,15 @@ struct Opening {
     var lean: Double {
         guard hasLean else { return 0 }
         let part = min(max((time - leanStart) / Opening.leanTime, 0), 1)
-        return -10.5 * sin(2 * .pi * part) * sin(.pi * part)
+        return -13 * sin(2 * .pi * part) * sin(.pi * part)
+    }
+
+    /// How far the view moves closer while it leans, in cm. Then near and far windows
+    /// move apart even more.
+    var closer: Double {
+        guard hasLean else { return 0 }
+        let part = min(max((time - leanStart) / Opening.leanTime, 0), 1)
+        return 8 * sin(.pi * part) * sin(.pi * part)
     }
 }
 
