@@ -66,7 +66,8 @@ enum Layout {
         for card in windows where card.slot == 0 { card.slot = freeSlot(windows, isStart: isStart) }
         for card in windows where card.goalDepth == 0 {
             card.wantsRaise = false
-            if let old = card.spot, isGood(old, for: card), isSeen(box(old, card, screen), nil, screen) {
+            // Where you put it yourself is always right, also when you can only see it when you lean.
+            if let old = card.spot, old.isByHand || (isGood(old, for: card) && isSeen(box(old, card, screen), nil, screen)) {
                 card.go(to: old)
             } else if let stage = card.stage, isSeen(box(spot(at: stage), card, screen), nil, screen) {
                 card.go(to: spot(at: stage))
