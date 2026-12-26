@@ -1,21 +1,41 @@
 # 3D Desktop
 
-3D Desktop is a Mac app that turns your real desktop into a 3D space. Your
-webcam follows your head, so you can lean to the side and see the windows that
-are hidden behind other windows.
+3D Desktop turns your real Mac desktop into a 3D space. Your webcam follows your
+head, so you can lean to the side and see the windows that are hidden behind
+other windows.
 
 <p align="center">
   <img src="./assets/readme/lean.gif" width="100%" alt="Six windows float at different distances in front of a mountain sunset. The view leans left and right, and near windows and far windows move by different amounts.">
+  <br><sub>The clips show example windows, drawn with the same 3D math as the app.</sub>
 </p>
 
-These are your own windows. You can click, type, scroll and drag, and your apps
-keep working as normal. You don't need glasses or any extra hardware, only the
-webcam in your Mac.
+These are your own windows. You can still click, type, scroll and drag. You don't
+need glasses, only the webcam in your Mac.
 
-> [!NOTE]
-> Early version. You build the app yourself from this repository; there is no
-> download. The clips on this page show example windows, drawn with the same 3D
-> math as the app.
+## Requirements
+
+- A Mac with a webcam and macOS 14 or later.
+- Apple's Command Line Tools. To get them, run `xcode-select --install` in
+  Terminal.
+
+## Install
+
+Paste this in Terminal:
+
+```sh
+git clone https://github.com/mdadfarr/3d-desktop.git
+cd 3d-desktop
+swift run -c release
+```
+
+The first time, macOS asks for three permissions for Terminal. After you allow
+them, quit Terminal, open it again and run the last two lines.
+
+- **Camera:** to see where your head is.
+- **Screen Recording:** to copy your windows into the 3D space.
+- **Accessibility:** to let you click, drag and scroll in it.
+
+Everything stays on your Mac. Camera and window pictures are never saved or sent.
 
 ## Features
 
@@ -25,7 +45,7 @@ Click a feature to see it.
 <summary><b>Look behind a window</b></summary>
 <br>
 
-On a normal desktop, a window behind another window is gone until you move
+On a normal desktop, a window behind another window is hidden until you move
 something. Here you lean to the side and look past the front window, like you
 do with real things on a desk.
 
@@ -72,148 +92,137 @@ layer has its own distance. Two are included, and you can
 </p>
 </details>
 
-**Also includes:** moving and resizing windows that are far away, a separate
-scene for every macOS desktop, your own Mac wallpaper as a room, a flat mode
-that works without the camera, and a short tutorial.
-
-## Requirements
-
-- A Mac with a webcam and macOS 14 or later. Tested on a MacBook Air (M4).
-- Apple's Command Line Tools: run `xcode-select --install` in Terminal. You
-  don't need Xcode.
-
-## Install
-
-```sh
-git clone https://github.com/mdadfarr/3d-desktop.git
-cd 3d-desktop
-swift run -c release
-```
-
-The first build takes a bit longer. macOS then asks for three permissions for
-your terminal app:
-
-| Permission | Why |
-|---|---|
-| **Camera** | To see where your head is. Not needed when 3D is off |
-| **Screen Recording** | To copy your windows, so they can be drawn at a distance |
-| **Accessibility** | To catch clicks and scrolls, and to bring up or resize the real windows |
-
-After you allow one, quit the terminal and run the last command again.
-
 ## Use it
 
 | Do this | To |
 |---|---|
-| Move your head | Look around |
-| Point at a far window | It lights up |
-| Option + scroll on a window | Push it back or pull it closer |
-| Drag a far window | Move it. Hold it and move your head, and it moves too |
-| Drag the edge of a window | Change its size, also when it is far away |
-| Click a far window | Bring it to the front. You can bring up as many as you want |
-| Click the wallpaper | Send all windows in front back to their places |
+| Lean | Look around |
+| Option + scroll | Push or pull a window |
+| Drag a window | Move it |
+| Drag its edge | Resize it |
+| Click a window | Bring it to the front |
+| Click the wallpaper | Send the windows back |
 | Control + Option + Q | Quit |
 
-Click the **round button with the gear** to open the settings. It starts at the
-top right of the screen, and you can drag it anywhere.
-
-| Setting | What it does |
-|---|---|
-| **The picture at the top** | Your wallpaper. Swipe with two fingers to see the others, and click **Apply** to use one |
-| **Movement** | How much you see when you lean |
-| **Depth** | How far apart the windows are |
-| **Stillness** | How far your head must move before the view moves |
-| **3D** | When it is off, the view stays still and the camera is off. You can still push, pull and move windows |
-| **Recenter** | Uses where your head is now as the middle |
-| **Tutorial** | Plays the tutorial again |
-| **Turn off** | Closes the room and turns the camera off, so you have your normal desktop |
+The round button with the gear opens the settings.
 
 ## Make your own 3D wallpaper
 
-A 3D wallpaper is a folder of pictures, from far to near:
+A 3D wallpaper is a folder of pictures. The app stacks them from far to near.
+This is **Mountains**, which comes with the app:
+
+<p align="center">
+  <img src="./assets/readme/layers.png" width="100%" alt="Seven pictures: 1 Sky, 2 Far peaks, 3 Mountains, 4 Hills, 5 Forest, 6 Trees and 7 Near trees. All except the sky are see-through at the top. The last picture shows them all together.">
+</p>
+
+### 1. Open the folder
+
+Open the settings, swipe over the wallpaper picture to the last page, and click
+the **plus**. Finder opens with a folder called **My first wallpaper**. It is a
+copy of the pictures above, so it already works.
+
+### 2. Try a quick change
+
+Replace `1 Sky.jpg` with a photo of your own that is also called `1 Sky.jpg`. Open
+the settings again, find **My first wallpaper**, and click **Apply**. You now have
+your own 3D wallpaper.
+
+### 3. Make all the layers
+
+You can draw them, cut them out of a photo, or let an image generator make them.
+For an image generator, change the scene in this prompt and paste it:
+
+```text
+Make the layers of a 3D parallax wallpaper, as 5 separate pictures, one at a time.
+They will be stacked on top of each other, so they must fit together.
+
+Scene: a quiet Japanese village in the snow, at night
+
+Picture 1: only the sky. It fills the whole picture.
+Picture 2: far mountains.
+Picture 3: hills with a forest.
+Picture 4: the village.
+Picture 5: a few big trees, very near, at the left and right sides.
+
+Rules:
+- All pictures are landscape, 16:9, and exactly the same size.
+- All pictures have the same style, light and colors.
+- Pictures 2 to 5 are PNG files with a transparent background.
+- In pictures 2 to 5, the layer goes from the left edge to the right edge, and it
+  is solid all the way down to the bottom edge.
+- Each layer starts lower than the one before it, so you can see them all.
+- Keep the important things near the middle. The edges only show when you lean.
+- No text and no frame.
+```
+
+Save the pictures in a new folder inside `Pictures/3D Wallpapers`, and start each
+name with its number:
 
 ```
-Pictures/3D Wallpapers/
-  My wallpaper/
-    1 Sky.jpg         the furthest, fills the whole picture
-    2 Mountains.png   see-through where the sky must show
-    3 Trees.png       the nearest
+Pictures/3D Wallpapers/Snow village/
+  1 Sky.png
+  2 Mountains.png
+  3 Hills.png
+  4 Village.png
+  5 Trees.png
 ```
 
-1. In the settings, go to the last page of the picture and click the plus. This
-   opens the folder, with an example in it.
-2. Copy the example and replace the pictures. Make them all the same size, such
-   as 3200 x 1800.
-3. Open the settings again and choose your wallpaper.
+Then choose it in the settings and click **Apply**.
 
-Only the middle part shows when you sit still. The rest shows when you lean.
+- **A layer hides everything behind it?** Its background is not see-through. Open
+  it in Preview and click **Remove Background**.
+- **You changed a picture but see the old one?** Apply another wallpaper, and then
+  yours again.
+- **You can use up to 10 pictures.** 3200 x 1800 is a good size.
 
 ## How it works
 
-The app treats your screen as a window into a room. Everything in the room has a
-real distance in centimeters, and the app knows where your eyes are.
+Your screen becomes a window into a room. Every window in the room has a distance,
+and the app knows where your eyes are. So it can draw what you would see from there.
 
-```
-your eyes          the screen              a far window
-    o ----------------- x ---------------------- [ ]
-    |<------- z ------->|<------- depth -------->|
-```
+<p align="center">
+  <img src="./assets/readme/how.gif" width="100%" alt="Left, from above: a person looks through the screen at a near window and a far window, with lines from the eyes to both. Right: the screen. When the person moves to the side, the lines cross the screen at other places, and the far window comes out from behind the near one.">
+</p>
 
-It draws a line from your eyes to every window. Where the line crosses the
-screen (`x`), the window is drawn:
+Look at the colored parts on the screen line. When you lean, the far window moves
+more than the near one. That difference is what your brain sees as depth.
 
-```
-on screen = head + (window - head) * z / (z + depth)
-```
+This happens again and again while you move:
 
-A near window has a small `depth`, so it almost doesn't move when your head
-moves. A far window moves a lot. That difference is what looks like 3D.
+1. **Find your eyes** in the webcam picture. The space between them shows how far
+   away you are.
+2. **Remove the shaking,** so the picture stays calm when you sit still.
+3. **Copy your windows,** live, so a video in a far window keeps playing.
+4. **Draw a line from your eyes to each window.** Where it crosses the screen, the
+   window is drawn:
 
-What happens, in order:
+   ```
+   place on screen = head + (window - head) * z / (z + depth)
+   ```
 
-1. **Find the eyes.** `HeadTracker` finds your eyes in the webcam picture with
-   Apple's Vision. The space between them tells how far away you are.
-2. **Keep it steady.** `HeadFilter` removes the small shaking, and `Glide` fills
-   in the steps between two camera pictures.
-3. **Copy the windows.** `Desktop` keeps one `Card` for each window: a live copy
-   and three numbers (left/right, up/down, depth).
-4. **Give them a place.** `Layout` gives every window its own distance, and
-   `Projection` does the math above.
-5. **Draw.** `Renderer` draws the wallpaper and all windows in one go on the
-   graphics chip, and only when something moves.
-6. **Show it.** `CoverWindow` puts the result just behind the window you use and
-   in front of all others. So the window you work in is always the real one.
-7. **Catch your hands.** `EventTap` catches clicks and scrolls, and `Controls`
-   turns them into new numbers for a card.
+   `z` is how far you are from the screen, and `depth` is how far the window is
+   behind it.
+5. **Show it behind the window you use.** The window in front is always the real
+   one, so typing feels normal.
+
+<details>
+<summary><b>Where to find this in the code</b></summary>
+<br>
+
+| Step | File |
+|---|---|
+| Find your eyes | `HeadTracker` |
+| Remove the shaking | `HeadFilter`, and `Glide` for the steps between two camera pictures |
+| Copy your windows | `WindowStream`, and `Card` for the place of each window |
+| Choose the distances | `Layout` |
+| Do the math | `Projection` |
+| Draw | `Renderer` and `SceneShader`, on the graphics chip |
+| Show it | `CoverWindow` |
+| Clicks and scrolls | `EventTap` and `Controls` |
+
+</details>
 
 It is written in Swift and Metal, and it uses only Apple's own frameworks.
-
-## Privacy
-
-Everything stays on your Mac. The app makes no internet connections. It uses the
-camera and window pictures only while it runs, and it doesn't save them. It saves
-your settings, and a small file with its speed (`.build/speed.txt`).
-
-## Known limits
-
-- It works on one screen.
-- It shows up to 9 windows on each desktop.
-- Desktop icons are not shown.
-- In a window that you pushed back, text shows slightly late, because you see a
-  copy. The front window is the real one.
-- The 3D effect is only right for one person at a time.
-
-## Troubleshooting
-
-- **Nothing happens, or the windows are empty.** Open System Settings › Privacy &
-  Security and check the three permissions for your terminal app. Then quit the
-  terminal and start again.
-- **The view is not in the middle.** Sit how you normally sit, and click
-  **Recenter** in the settings.
-- **The view moves too much, or shakes.** Turn **Movement** down or **Stillness**
-  up.
-- **It is slow.** Look at `.build/speed.txt`. The app writes its speed there once
-  a second.
 
 ## License
 
